@@ -260,3 +260,52 @@ test('10: "#" in names survives the Mermaid export (no entity code)', async ({ p
   expect(r.has).toBe(true);
   expect(r.labels).toContain('Port #443; svc');
 });
+
+test('4: a large saved model that cannot be opened is kept aside even when storage is nearly full', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('__s')) return; sessionStorage.setItem('__s', '1');
+    localStorage.clear(); localStorage.setItem('license_accepted', 'true');
+    localStorage.setItem('stride_workbench_session_manifest_v26', '{"projectTitle":"x","elements":[' + 'x'.repeat(3000000));   // corrupt, 3M chars
+  });
+  await page.goto('/threat-tiger.html?test=true');
+  await page.waitForFunction(() => window.app && window.app.state);
+  await expect(page.locator('#app-toast-container .toast').filter({ hasText: 'Download old data' })).toBeVisible();
+  expect(await page.evaluate(() => (localStorage.getItem('threat_tiger_quarantined_session') || '').length)).toBeGreaterThan(3000000);
+  await page.waitForTimeout(13000);   // longer than a normal error toast stays
+  await expect(page.locator('#app-toast-container .toast').filter({ hasText: 'Download old data' })).toBeVisible();
+});
+
+test('5: Insights suggestions do not slow down with the number of threats in the register', async ({ page }) => {
+  const elements = [], flows = [], threats = [];
+  for (let i = 0; i < 300; i++) elements.push({ id: `n${i}`, type: i % 3 ? 'process' : 'datastore', name: `Service ${i}`, x: (i % 20) * 260, y: Math.floor(i / 20) * 140, width: 200, height: 80, secProps: {} });
+  for (let i = 0; i < 299; i++) flows.push({ id: `f${i}`, sourceId: `n${i}`, targetId: `n${i + 1}`, name: `call ${i}` });
+  for (let i = 0; i < 2000; i++) threats.push({ id: `TH-${i}`, title: `Threat ${i}`, category: 'Spoofing', elementId: `n${i % 300}`, status: 'Open / Unmitigated', likelihood: '3', impact: '3' });
+  await openApp(page, { session: { projectTitle: 'big', activeUser: 'Tester', elements, flows, threats } });
+  const r = await page.evaluate(() => {
+    const time = () => { const t = performance.now(); const out = app.evaluateAllRules(); return [performance.now() - t, out.length]; };
+    time();   // warm up
+    const [withThreats, n1] = time();
+    const keep = app.state.threats; app.state.threats = [];
+    const [without, n2] = time();
+    app.state.threats = keep;
+    return { withThreats, without, n1, n2 };
+  });
+  expect(r.n1).toBe(r.n2);
+  expect(r.withThreats).toBeLessThan(r.without * 3 + 50);
+});
+
+test('11: renumbered mitigation ids on import keep the right links and never re-link a threat', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(() => {
+    const out = normalizeSession({ projectTitle: 'm', elements: [{ id: 'n1', type: 'process', name: 'A', x: 0, y: 0 }], flows: [],
+      mitigations: [{ id: 'mi-001', title: 'MFA' }, { id: 'mi-001', title: 'Rate limiting' }, { id: 'my mitigation', title: 'WAF' }],
+      threats: [{ id: 'th-001', title: 'T1', elementId: 'n1', mitigationIds: ['mi-002'] }, { id: 'th-002', title: 'T2', elementId: 'n1', mitigationIds: ['my mitigation'] }] });
+    const s = out.session, title = (id) => (s.mitigations.find(m => m.id === id) || {}).title;
+    return { t1: s.threats[0].mitigationIds.map(title), t2: s.threats[1].mitigationIds.map(title), ids: s.mitigations.map(m => m.id), raw: s.mitigations.some(m => 'rawId' in m), warned: out.warnings.some(w => /link/.test(w)) };
+  });
+  expect(r.t1).toEqual([]);          // mi-002 did not exist: not linked to "Rate limiting"
+  expect(r.t2).toEqual(['WAF']);     // the unusable id still names the same mitigation
+  expect(new Set(r.ids).size).toBe(3);
+  expect(r.raw).toBe(false);
+  expect(r.warned).toBe(true);
+});

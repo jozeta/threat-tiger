@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-iIbSE79cBk0ZaJoWGLkDnRj17lp276KpKNuoeQRGmvA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UwkkP6L3PNM02FQz6xDqBTUSv5o+D6uGE+Arb/dyQ6k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -7850,6 +7850,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             const ticket = toText(raw.ticketUrl).trim();
             return {
                 id: /^[\w.-]{1,40}$/.test(id) ? id : '',
+                rawId: id,   // removed again by normalizeSession once ids are settled
                 title: title.slice(0, 300),
                 desc: toText(raw.desc).slice(0, 5000),
                 status: MITIGATION_STATUSES.includes(toText(raw.status)) ? toText(raw.status) : 'Proposed',
@@ -8193,7 +8194,12 @@ Orders DB,down,datastore,App,,,</pre></div>
             t.desc = toText(raw.desc);
             t.mitigationExplanation = toText(raw.mitigationExplanation);
             if ('refs' in raw) t.refs = Array.isArray(raw.refs) ? raw.refs.map(toText).filter(Boolean).slice(0, 12) : [];
-            t.mitigationIds = Array.isArray(raw.mitigationIds) ? [...new Set(raw.mitigationIds.map(toText))].filter(id => ctx.mitigationIds && ctx.mitigationIds.has(id)) : [];
+            if (Array.isArray(raw.mitigationIds)) {
+                const map = ctx.mitigationIdMap || new Map();
+                const wanted = [...new Set(raw.mitigationIds.map(toText).map(id => map.get(id) || id))];
+                t.mitigationIds = wanted.filter(id => ctx.mitigationIds && ctx.mitigationIds.has(id));
+                if (t.mitigationIds.length < wanted.length) ctx.warn(`Removed ${wanted.length - t.mitigationIds.length} link(s) from threat "${toText(raw.title) || toText(raw.id)}" to mitigations that are not in the file.`);
+            } else t.mitigationIds = [];
             t.likelihood = String(clampInt(raw.likelihood, 1, 5, 3));
             t.impact = String(clampInt(raw.impact, 1, 5, 3));
             const risk = ThreatModelSession.calculateRisk(t.likelihood, t.impact);
@@ -9060,12 +9066,27 @@ Orders DB,down,datastore,App,,,</pre></div>
             });
             ctx.targetIds = new Set([...ctx.nodeIds, ...flows.map(f => f.id)]);
             // Mitigations first, so threats can only reference ones that exist.
-            const mitigations = listOf('mitigations').map(m => normalizeMitigation(m, ctx)).filter(Boolean);
-            const mitIds = new Set();
+            const rawMits = listOf('mitigations');
+            const mitigations = rawMits.map(m => normalizeMitigation(m, ctx)).filter(Boolean);
+            const mitIds = new Set(), idMap = new Map();
+            // New ids never reuse one a threat already points at, or that threat would end up linked to the wrong mitigation.
+            const referenced = new Set(listOf('threats').flatMap(t => isPlainObject(t) && Array.isArray(t.mitigationIds) ? t.mitigationIds.map(toText) : []));
+            const rawIdCount = new Map();
+            rawMits.forEach(m => { if (isPlainObject(m)) { const k = toText(m.id).trim(); if (k) rawIdCount.set(k, (rawIdCount.get(k) || 0) + 1); } });
             let maxMit = 0;
             mitigations.forEach(m => { const x = /^mi-(\d+)$/.exec(m.id); if (x) maxMit = Math.max(maxMit, parseInt(x[1], 10)); });
-            mitigations.forEach(m => { if (!m.id || mitIds.has(m.id)) m.id = `mi-${String(++maxMit).padStart(3, '0')}`; mitIds.add(m.id); });
+            const freshMitId = () => { let id; do { id = `mi-${String(++maxMit).padStart(3, '0')}`; } while (mitIds.has(id) || referenced.has(id) || rawIdCount.has(id)); return id; };
+            mitigations.forEach(m => {
+                const rawId = m.rawId; delete m.rawId;
+                if (!m.id || mitIds.has(m.id)) {
+                    m.id = freshMitId();
+                    // An id that was only unusable (not a duplicate) still names this one mitigation: keep its links.
+                    if (rawId && rawIdCount.get(rawId) === 1) idMap.set(rawId, m.id);
+                }
+                mitIds.add(m.id);
+            });
             ctx.mitigationIds = mitIds;
+            ctx.mitigationIdMap = idMap;
             const threats = listOf('threats').map(t => normalizeThreat(t, ctx)).filter(Boolean);
 
             // Threat ids must be present and unique: renumber any that are not.
@@ -17274,9 +17295,23 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             /** Has a threat from this template already been recorded for this item? */
-            isTemplateAdded(item, id, title) {
+            isTemplateAdded(item, id, title, index = null) {
                 const t = toText(title).trim().toLowerCase();
+                if (index) { const e = index.get(item.id); return !!e && (e.ids.has(id) || e.titles.has(t)); }
                 return this.state.threats.some(x => x.elementId === item.id && (x.templateId === id || x.ruleId === id || toText(x.title).trim().toLowerCase() === t));
+            }
+
+            /** elementId → { ids, titles } of its threats: one pass, so checking every template against every item stays linear. */
+            threatIndex() {
+                const index = new Map();
+                this.state.threats.forEach(x => {
+                    if (!index.has(x.elementId)) index.set(x.elementId, { ids: new Set(), titles: new Set() });
+                    const e = index.get(x.elementId);
+                    if (x.templateId) e.ids.add(x.templateId);
+                    if (x.ruleId) e.ids.add(x.ruleId);
+                    e.titles.add(toText(x.title).trim().toLowerCase());
+                });
+                return index;
             }
 
             /**
@@ -17291,7 +17326,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const mine = m.subtypes(item);
                 const relevant = (tpl.subtypes || []).filter(s => mine.has(s));
                 const dismissed = (item.dismissedSuggestions || {})[id] || null;
-                return { tpl, id, title, category: tpl.category, reason, relevant, added: this.isTemplateAdded(item, id, title), dismissed, item };
+                return { tpl, id, title, category: tpl.category, reason, relevant, added: this.isTemplateAdded(item, id, title, m.threatIndex || (m.threatIndex = this.threatIndex())), dismissed, item };
             }
 
             /**
@@ -17299,10 +17334,10 @@ Orders DB,down,datastore,App,,,</pre></div>
              * source 'model': the template's condition holds (switches, flows, boundaries).
              * source 'recognised': the component's icon or name matches one of the template's subtypes.
              */
-            evaluateRules(item, analysis = this.computeTrustAnalysis()) {
+            evaluateRules(item, analysis = this.computeTrustAnalysis(), m = null) {
                 if (this.isAttackTreeItem(item)) return [];   // attack-tree shapes and their links are not system parts
                 const libraryKey = this.libraryKeyFor(item);
-                const m = this.ruleHelpers(analysis);
+                m = m || this.ruleHelpers(analysis);
                 return (this.threatSuggestions[libraryKey] || []).filter(t => t.when || (t.subtypes && t.subtypes.length))
                     .map(t => this.describeTemplate(t, libraryKey, item, m))
                     .map(e => {
@@ -17318,7 +17353,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             evaluateAllRules() {
                 const analysis = this.computeTrustAnalysis();
                 const items = [...this.modelComponents(), ...this.state.flows];
-                return items.flatMap(item => this.evaluateRules(item, analysis));
+                const m = this.ruleHelpers(analysis);   // once for the whole model, not per item
+                return items.flatMap(item => this.evaluateRules(item, analysis, m));
             }
 
             /** The description stored on a threat created from a template: what, controls, references, example, why. */
@@ -22231,12 +22267,21 @@ Orders DB,down,datastore,App,,,</pre></div>
                 console.error('[ThreatTiger] Stored model could not be loaded', err);
                 const raw = localStorage.getItem('stride_workbench_session_manifest_v26');
                 if (raw) {
-                    try { localStorage.setItem('threat_tiger_quarantined_session', raw); } catch (_) { /* best effort */ }
-                    localStorage.removeItem('stride_workbench_session_manifest_v26');
+                    // Move it aside without ever losing it: a second copy may not fit next to the first (storage is
+                    // nearly full exactly when big models break), so on a quota error free the slot first and write again.
+                    const QUARANTINE = 'threat_tiger_quarantined_session', MAIN = 'stride_workbench_session_manifest_v26';
+                    try { localStorage.setItem(QUARANTINE, raw); localStorage.removeItem(MAIN); }
+                    catch (_) {
+                        localStorage.removeItem(MAIN);
+                        try { localStorage.setItem(QUARANTINE, raw); } catch (e2) { console.error('[ThreatTiger] Could not keep the old data in localStorage', e2); }
+                    }
+                    // And a copy in IndexedDB (History), which has far more room.
+                    SnapshotStore.add({ savedAt: new Date().toISOString(), label: 'Saved model that could not be opened', appVersion: APP_VERSION, projectTitle: 'Recovered data', counts: { elements: 0, flows: 0, threats: 0 }, data: raw })
+                        .catch(e3 => console.warn('[ThreatTiger] Recovered data not saved to History', e3));
                 }
                 this.state = new ThreatModelSession();
                 this.notify('Your saved model could not be opened, so a blank model was started. The old data was kept aside.', 'danger', {
-                    label: 'Download old data',
+                    label: 'Download old data', sticky: true,
                     onClick: () => {
                         const kept = localStorage.getItem('threat_tiger_quarantined_session') || raw || '';
                         this.downloadBlob(new Blob([kept], { type: 'application/json' }), 'threat-tiger-recovered.json');
@@ -22268,7 +22313,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 toast.appendChild(row);
                 container.appendChild(toast);
                 toast.addEventListener('hidden.bs.toast', () => toast.remove());
-                bootstrap.Toast.getOrCreateInstance(toast, { delay: variant === 'danger' ? 12000 : 7000 }).show();
+                // sticky: stays until closed (its button may be the only way back to the data).
+                bootstrap.Toast.getOrCreateInstance(toast, { autohide: !(action && action.sticky), delay: variant === 'danger' ? 12000 : 7000 }).show();
             }
 
             /** Saves a restorable copy in IndexedDB; autosaves at most every 2 minutes (FEAT-018). */
