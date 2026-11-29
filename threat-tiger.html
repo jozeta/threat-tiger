@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vM4z+qrhUWIoCNYyu0lLt1PJAKgDfL94EtiuBbMeRQA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-4+FeF6SjLPwuWY9FNCeNSBFp7UbTlKU6zZMmncZWTgE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -1940,6 +1940,8 @@
     }
             /* Settings: anchored near the top with a fixed height, so it never moves when a tab or section changes size;
            the header and tab bar stay put and only the tab content scrolls. */
+        .git-browse-list { max-height: 260px; overflow-y: auto; }
+        .git-browse-list .list-group-item { min-height: 44px; }
         .settings-dialog { margin-top: max(0.75rem, env(safe-area-inset-top)); margin-bottom: 0.75rem; }
         .settings-dialog .modal-content { height: min(860px, calc(100dvh - 1.5rem - env(safe-area-inset-top))); }
                 /* Settings tabs: 44 px touch targets; the bar scrolls sideways on its own on narrow screens. */
@@ -1983,7 +1985,13 @@
                     title="Review mode: the layout is frozen. Click to turn it off."><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Review mode</button>
             </div>
             <div class="d-flex align-items-center gap-2">
-            <button class="btn btn-sm btn-outline-light px-2 d-none" type="button" id="btn-git-sync" aria-label="Sync with the repository" title="Sync with the repository"><i class="bi bi-arrow-repeat fs-5 lh-1" aria-hidden="true"></i></button>
+            <div class="btn-group">
+                <button class="btn btn-sm btn-outline-light px-2 d-none" type="button" id="btn-git-sync" aria-label="Sync with the repository" title="Sync with the repository"><i class="bi bi-arrow-repeat fs-5 lh-1" aria-hidden="true"></i></button>
+                <div class="dropdown d-none" id="git-targets-dropdown">
+                    <button class="btn btn-sm btn-outline-light px-1 h-100" type="button" id="btn-git-targets" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch to another synced model" title="Switch to another synced model"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow" id="git-targets-menu" style="min-width: 280px; max-width: min(420px, 92vw);"></ul>
+                </div>
+            </div>
             <!-- View profiles: "what are you modelling?" (setupViewProfiles) -->
             <div class="dropdown" id="view-profile-dropdown">
                 <button class="btn btn-sm btn-outline-light px-2 d-flex align-items-center gap-1" type="button" id="btn-view-profile" data-bs-toggle="dropdown"
@@ -4607,11 +4615,22 @@
                             </div>
                             <div class="col-5">
                                 <label class="form-label small text-muted mb-1" for="git-branch">Branch</label>
-                                <input type="text" class="form-control form-control-sm shadow-none" id="git-branch" placeholder="main" spellcheck="false">
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm shadow-none" id="git-branch" placeholder="main" spellcheck="false" list="git-branch-list">
+                                    <button type="button" class="btn btn-outline-secondary" id="btn-git-branches" title="List the repository's branches" aria-label="List the repository's branches"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+                                </div>
+                                <datalist id="git-branch-list"></datalist>
                             </div>
                             <div class="col-7">
                                 <label class="form-label small text-muted mb-1" for="git-path">File in the repository</label>
-                                <input type="text" class="form-control form-control-sm shadow-none" id="git-path" placeholder="threat-model.json" spellcheck="false">
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm shadow-none" id="git-path" placeholder="threat-model.json" spellcheck="false">
+                                    <button type="button" class="btn btn-outline-secondary" id="btn-git-browse" title="Browse the repository's folders and files" aria-label="Browse the repository's folders and files"><i class="bi bi-folder2-open" aria-hidden="true"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="small text-muted" id="git-browse-status" aria-live="polite"></div>
+                                <div class="list-group list-group-flush border rounded small git-browse-list d-none" id="git-browse-list"></div>
                             </div>
                             <div class="col-12">
                                 <div class="form-check mb-0">
@@ -4683,6 +4702,15 @@
                     <label class="form-label small fw-semibold mb-1 mt-3" for="git-import-token">Access token <span class="fw-normal text-muted">(only for a private repository)</span></label>
                     <input type="password" class="form-control form-control-sm shadow-none" id="git-import-token" autocomplete="off" spellcheck="false" aria-describedby="git-import-token-help">
                     <div class="form-text extra-small" id="git-import-token-help">Used once for this download and not saved. Leave empty for a public repository, or to use the token saved for this server in Settings → Sync.</div>
+                    <hr class="my-3">
+                    <label class="form-label small fw-semibold mb-1" for="git-import-repo">Or browse a repository</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control form-control-sm shadow-none" id="git-import-repo" spellcheck="false" aria-describedby="git-import-repo-help" placeholder="owner/repository, a GitHub user, or a GitLab project link">
+                        <button type="button" class="btn btn-outline-primary" id="btn-git-import-browse"><i class="bi bi-search me-1" aria-hidden="true"></i>Browse</button>
+                    </div>
+                    <div class="form-text extra-small" id="git-import-repo-help">GitHub: <code>owner/repository</code>, or a user or organisation name to choose one of their public repositories. GitLab (also self-hosted): the project's address, e.g. <code>https://gitlab.example.com/group/project</code>. The Threat Tiger models in it are listed; the token above is used for private ones.</div>
+                    <div class="small text-muted mt-2" id="git-import-status" aria-live="polite"></div>
+                    <div class="list-group small mt-1 git-browse-list" id="git-import-list"></div>
                     <div class="alert alert-danger small py-2 px-2 mt-3 mb-0 d-none" id="git-import-error" role="alert"></div>
                 </form>
                 <div class="modal-footer bg-light">
@@ -8397,6 +8425,9 @@ Orders DB,down,datastore,App,,,</pre></div>
         // encrypted with AES-GCM under a key derived from the user's passphrase (PBKDF2-SHA-256), and in memory once unlocked.
         const GIT_PROVIDERS = { github: { label: 'GitHub', host: 'https://api.github.com' }, gitlab: { label: 'GitLab', host: 'https://gitlab.com' } };
         const GIT_SECRETS_KEY = 'git_sync_secrets', GIT_STATE_KEY = 'git_sync_state', GIT_APPROVED_KEY = 'git_sync_approved', GIT_KDF_ITERATIONS = 310000;
+        const GIT_TARGETS_KEY = 'git_sync_targets', GIT_MODEL_CHECKS = 25;   // the models this browser synced (for the switch menu next to Sync)
+        /** Is this parsed JSON a Threat Tiger model (quick check before the full normalizeSession)? */
+        const looksLikeModel = (o) => isPlainObject(o) && Array.isArray(o.elements) && ('appVersion' in o || 'schemaVersion' in o || Array.isArray(o.threats));
         /** Returns valid sync settings { provider, host, repo, branch, path, readable? } or null. Anything else (a token!) is dropped. */
         function normalizeGitSync(raw) {
             if (!isPlainObject(raw)) return null;
@@ -8855,6 +8886,49 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (r.status === 404) throw new GitSyncError(`Repository "${cfg.repo}" not found (404). Check the name, and that the access token can see it.`);
                 if (!r.ok) throw gitHttpError(r, 'open the repository');
                 if (cfg.provider === 'github' && r.data && r.data.permissions && r.data.permissions.push === false) throw new GitSyncError('The access token can read this repository but not write to it.', 'auth');
+            },
+            /** Branch names (up to 100). */
+            async branches(cfg, token) {
+                const url = cfg.provider === 'github' ? `${cfg.host}/repos/${cfg.repo}/branches?per_page=100` : `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}/repository/branches?per_page=100`;
+                const r = await gitFetch(cfg, token, url);
+                if (r.status === 404) throw new GitSyncError(`Repository "${cfg.repo}" was not found (404). Check the name; a private repository needs an access token.`, 'auth');
+                if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the branches');
+                return r.data.map(b => toText(b && b.name)).filter(n => n && n.length <= 100).slice(0, 100);
+            },
+            /** The repository's default branch (or 'main'). */
+            async defaultBranch(cfg, token) {
+                const url = cfg.provider === 'github' ? `${cfg.host}/repos/${cfg.repo}` : `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}`;
+                const r = await gitFetch(cfg, token, url);
+                if (r.status === 404) throw new GitSyncError(`Repository "${cfg.repo}" was not found (404). Check the name; a private repository needs an access token.`, 'auth');
+                if (!r.ok || !isPlainObject(r.data)) throw gitHttpError(r, 'open the repository');
+                return toText(r.data.default_branch) || 'main';
+            },
+            /** Folders and files on cfg.branch: [{ path, type: 'tree' | 'blob' }], at most 5000. */
+            async tree(cfg, token) {
+                const out = [];
+                const take = (list) => list.forEach(x => { if (isPlainObject(x) && out.length < 5000 && (x.type === 'tree' || x.type === 'blob')) out.push({ path: toText(x.path), type: x.type }); });
+                if (cfg.provider === 'github') {
+                    const r = await gitFetch(cfg, token, `${cfg.host}/repos/${cfg.repo}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`);
+                    if (r.status === 404) throw new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the repository is private.`, 'auth');
+                    if (!r.ok || !isPlainObject(r.data) || !Array.isArray(r.data.tree)) throw gitHttpError(r, 'list the files');
+                    take(r.data.tree);
+                } else {
+                    for (let page = 1; page <= 10; page++) {
+                        const r = await gitFetch(cfg, token, `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}/repository/tree?ref=${encodeURIComponent(cfg.branch)}&recursive=true&per_page=100&page=${page}`);
+                        if (r.status === 404) throw new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the project is private.`, 'auth');
+                        if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the files');
+                        take(r.data);
+                        if (r.data.length < 100) break;
+                    }
+                }
+                return out.filter(x => x.path && x.path.length <= 200);
+            },
+            /** A GitHub user's or organisation's public repositories: [{ repo, branch, description }]. */
+            async userRepos(cfg, user, token) {
+                const r = await gitFetch(cfg, token, `${cfg.host}/users/${encodeURIComponent(user)}/repos?per_page=100&sort=updated`);
+                if (r.status === 404) throw new GitSyncError(`No GitHub user or organisation called "${user}".`);
+                if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the repositories');
+                return r.data.filter(isPlainObject).map(x => ({ repo: toText(x.full_name), branch: toText(x.default_branch) || 'main', description: toText(x.description).slice(0, 120) })).filter(x => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x.repo)).slice(0, 100);
             },
             /** { exists: false } or { exists: true, id, commit, text }. */
             async read(cfg, token) {
@@ -13461,6 +13535,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('btn-git-forget').addEventListener('click', () => this.forgetGitToken());
                 document.getElementById('git-readable').addEventListener('change', () => this.syncGitReadableOptions());
                 document.getElementById('btn-git-remove').addEventListener('click', () => this.removeGitSync());
+                document.getElementById('btn-git-branches').addEventListener('click', () => this.listGitBranches());
+                document.getElementById('btn-git-browse').addEventListener('click', () => this.browseGitFiles());
                 const provider = document.getElementById('git-provider'), host = document.getElementById('git-host');
                 provider.addEventListener('change', () => {
                     const defaults = Object.values(GIT_PROVIDERS).map(p => p.host);
@@ -13478,6 +13554,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const label = `Sync with ${GIT_PROVIDERS[cfg.provider].label}: ${cfg.repo} (${cfg.branch}) ${cfg.path}`;
                     btn.title = label; btn.setAttribute('aria-label', label);
                 }
+                this.renderGitTargetsMenu();
             }
 
             setGitStatus(text, variant = 'muted') {
@@ -13563,6 +13640,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     }
                     this.state.gitSync = cfg;
                     this.approveGitTarget(cfg);
+                    this.recordGitTarget(cfg);
                     this.logEvent('CONFIGURE', `Git sync set to ${GIT_PROVIDERS[cfg.provider].label} ${cfg.repo}, branch ${cfg.branch}, file ${cfg.path}`, { undoable: false });
                     this.saveSessionToLocalStorage();
                     this.renderGitSyncButton();
@@ -13660,6 +13738,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let all = {};
                 try { all = JSON.parse(localStorage.getItem(GIT_STATE_KEY) || '{}'); if (!isPlainObject(all)) all = {}; } catch { all = {}; }
                 const prev = all[gitConfigKey(cfg)];
+                if (normalizeGitSync(this.state.gitSync) && gitConfigKey(normalizeGitSync(this.state.gitSync)) === gitConfigKey(cfg)) this.recordGitTarget(cfg);   // synced: keep it in the switch menu
                 const strippedImages = 'strippedImages' in st ? st.strippedImages : (isPlainObject(prev) ? prev.strippedImages : undefined);
                 all[gitConfigKey(cfg)] = { remoteId: st.remoteId, hash: st.hash, at: new Date().toISOString(), ...(strippedImages && Object.keys(strippedImages).length && { strippedImages }) };
                 this.safeSetItem(GIT_STATE_KEY, JSON.stringify(all));
@@ -21670,6 +21749,215 @@ Orders DB,down,datastore,App,,,</pre></div>
                 modalEl.addEventListener('shown.bs.modal', () => document.getElementById('git-import-url').focus());
                 modalEl.addEventListener('hidden.bs.modal', () => { document.getElementById('git-import-token').value = ''; });
                 form.addEventListener('submit', (ev) => { ev.preventDefault(); this.importFromGit(); });
+                document.getElementById('btn-git-import-browse').addEventListener('click', () => this.browseGitRepository());
+                document.getElementById('git-import-repo').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); this.browseGitRepository(); } });
+            }
+
+            // ── Git: branch list, file browser, repository browser, saved targets ──
+            /** The sync target typed in Settings (branch and file may still be empty), or null. */
+            gitSettingsTarget() {
+                const v = (id) => document.getElementById(id).value;
+                return normalizeGitSync({ provider: v('git-provider'), host: v('git-host'), repo: v('git-repo'), branch: v('git-branch') || 'main', path: v('git-path') || 'threat-model.json' });
+            }
+            /** A token for listing: the one typed in Settings, else the one unlocked on this page, else none (public). */
+            gitListToken(cfg, typedId = 'git-token') {
+                const typed = (document.getElementById(typedId) || { value: '' }).value.trim();
+                return typed || this.gitTokens.get(gitServerKey(cfg)) || null;
+            }
+            gitBrowseStatus(text, variant = 'muted') {
+                const el = document.getElementById('git-browse-status');
+                el.textContent = text; el.className = `small text-${variant}`;
+            }
+            async listGitBranches() {
+                const cfg = this.gitSettingsTarget();
+                if (!cfg) { this.gitBrowseStatus('Enter the server and the repository first.', 'danger'); return; }
+                if (this.gitListing) return;
+                this.gitListing = true; this.gitBrowseStatus('Listing branches…');
+                try {
+                    const names = await GitRemote.branches(cfg, this.gitListToken(cfg));
+                    const list = document.getElementById('git-branch-list');
+                    list.replaceChildren(...names.map(n => { const o = document.createElement('option'); o.value = n; return o; }));
+                    this.gitBrowseStatus(`${names.length} branch${names.length === 1 ? '' : 'es'}: pick one in the Branch field.`, 'success');
+                    document.getElementById('git-branch').focus();
+                } catch (err) {
+                    this.gitBrowseStatus(err instanceof GitSyncError ? err.message : `Could not list the branches: ${err.message}`, 'danger');
+                } finally { this.gitListing = false; }
+            }
+            async browseGitFiles() {
+                const cfg = this.gitSettingsTarget();
+                if (!cfg) { this.gitBrowseStatus('Enter the server, the repository and the branch first.', 'danger'); return; }
+                if (this.gitListing) return;
+                this.gitListing = true; this.gitBrowseStatus('Listing folders and files…');
+                const box = document.getElementById('git-browse-list');
+                try {
+                    const tree = await GitRemote.tree(cfg, this.gitListToken(cfg));
+                    const folders = tree.filter(x => x.type === 'tree').map(x => x.path).sort();
+                    const files = tree.filter(x => x.type === 'blob' && /\.json$/i.test(x.path) && !/(^|\/)(package(-lock)?|tsconfig|composer)\.json$/i.test(x.path)).map(x => x.path).sort();
+                    const item = (text, label, onPick, icon) => {
+                        const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2 text-break';
+                        const i = document.createElement('i'); i.className = `bi ${icon}`; i.setAttribute('aria-hidden', 'true');
+                        const t = document.createElement('span'); t.textContent = text;
+                        b.append(i, t); b.setAttribute('aria-label', label);
+                        b.addEventListener('click', () => { onPick(); box.classList.add('d-none'); box.replaceChildren(); document.getElementById('git-path').focus(); });
+                        return b;
+                    };
+                    const setPath = (p) => { document.getElementById('git-path').value = p; this.gitBrowseStatus(`File: ${p}`, 'success'); };
+                    box.replaceChildren(
+                        item('/ (top of the repository)', 'Folder / (top): save as threat-model.json', () => setPath('threat-model.json'), 'bi-folder'),
+                        ...folders.map(f => item(`${f}/`, `Folder ${f}: save as ${f}/threat-model.json`, () => setPath(`${f}/threat-model.json`), 'bi-folder')),
+                        ...files.map(f => item(f, f, () => setPath(f), 'bi-filetype-json')));
+                    box.classList.remove('d-none');
+                    this.gitBrowseStatus(`Branch ${cfg.branch}: ${folders.length} folder${folders.length === 1 ? '' : 's'}, ${files.length} JSON file${files.length === 1 ? '' : 's'}. Pick a file to sync to it, or a folder to put threat-model.json in it.`);
+                } catch (err) {
+                    box.classList.add('d-none');
+                    this.gitBrowseStatus(err instanceof GitSyncError ? err.message : `Could not list the files: ${err.message}`, 'danger');
+                } finally { this.gitListing = false; }
+            }
+
+            /**
+             * Import dialog → Browse: "owner/repo" (GitHub), a GitHub user or organisation (pick a repository first), or a
+             * GitLab / GitHub project address. Lists the Threat Tiger models in the repository (JSON files checked by content,
+             * likely names first, at most GIT_MODEL_CHECKS of them) and opens the one clicked.
+             */
+            async browseGitRepository(picked = null) {
+                if (this.gitImportBusy) return;
+                const input = document.getElementById('git-import-repo').value.trim();
+                const list = document.getElementById('git-import-list'), status = document.getElementById('git-import-status');
+                const say = (t, v = 'muted') => { status.textContent = t; status.className = `small mt-2 text-${v}`; };
+                let target = picked;
+                if (!target) {
+                    if (!input) { say('Enter owner/repository, a GitHub user, or a project address.', 'danger'); return; }
+                    if (/^https:\/\//i.test(input)) {
+                        let u; try { u = new URL(input); } catch { say('That address is not valid.', 'danger'); return; }
+                        const segs = u.pathname.split('/').filter(Boolean), dash = segs.indexOf('-');
+                        const repoSegs = dash >= 0 ? segs.slice(0, dash) : segs;
+                        target = u.host === 'github.com' ? { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/') } : { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/') };
+                    } else if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: input };
+                    else if (/^[A-Za-z0-9-]{1,39}$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: input };
+                    else { say('Enter owner/repository, a GitHub user, or a project address.', 'danger'); return; }
+                }
+                const base = normalizeGitSync({ provider: target.provider, host: target.host, repo: target.repo || 'x/y', branch: target.branch || 'main', path: 'threat-model.json' });
+                if (!base) { say('That repository name is not valid.', 'danger'); return; }
+                const token = this.gitListToken(base, 'git-import-token');
+                const btn = (text, sub, onClick) => {
+                    const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action text-break';
+                    const t = document.createElement('div'); t.className = 'fw-semibold'; t.textContent = text;
+                    b.appendChild(t);
+                    if (sub) { const d = document.createElement('div'); d.className = 'text-muted extra-small'; d.textContent = sub; b.appendChild(d); }
+                    b.addEventListener('click', onClick);
+                    return b;
+                };
+                this.gitImportBusy = true; list.replaceChildren(); this.showGitImportError('');
+                try {
+                    if (target.user) {
+                        say(`Listing the repositories of ${target.user}…`);
+                        const repos = await GitRemote.userRepos(base, target.user, token);
+                        list.replaceChildren(...repos.map(r => btn(r.repo, r.description, () => { this.gitImportBusy = false; this.browseGitRepository({ provider: 'github', host: base.host, repo: r.repo, branch: r.branch }); })));
+                        say(repos.length ? `${repos.length} repositor${repos.length === 1 ? 'y' : 'ies'}: choose one.` : `${target.user} has no public repositories.`, repos.length ? 'muted' : 'warning');
+                        return;
+                    }
+                    say(`Looking for threat models in ${base.repo}…`);
+                    const branch = target.branch || await GitRemote.defaultBranch(base, token);
+                    const cfgFor = (path) => normalizeGitSync({ ...base, branch, path });
+                    const tree = await GitRemote.tree({ ...base, branch }, token);
+                    const rank = (p) => (/\.threat-tiger\.json$/i.test(p) ? 0 : /(^|\/)threat[-_ ]?model[^/]*\.json$/i.test(p) ? 1 : /threat|model/i.test(p) ? 2 : 3);
+                    const json = tree.filter(x => x.type === 'blob' && /\.json$/i.test(x.path) && !/(^|\/)(package(-lock)?|tsconfig|composer|renovate|\.?eslintrc)\.json$/i.test(x.path) && cfgFor(x.path))
+                        .map(x => x.path).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+                    const found = [];
+                    for (const path of json.slice(0, GIT_MODEL_CHECKS)) {
+                        try {
+                            const r = await GitRemote.read(cfgFor(path), token);
+                            if (!r.exists) continue;
+                            const o = JSON.parse(r.text);
+                            if (!looksLikeModel(o)) continue;
+                            const { session } = normalizeSession(o);
+                            found.push({ path, title: toText(session.projectTitle).trim() || path, counts: `${session.elements.length} shapes, ${session.threats.length} threats` });
+                            list.appendChild(btn(found[found.length - 1].title, `${path}: ${found[found.length - 1].counts}`, () => this.importFromGit(cfgFor(path))));
+                        } catch (err) { if (err instanceof GitSyncError && err.kind === 'ratelimit') throw err; /* not a model */ }
+                    }
+                    const more = json.length > GIT_MODEL_CHECKS ? ` Only the first ${GIT_MODEL_CHECKS} of ${json.length} JSON files were checked; paste a file's link above for any other.` : '';
+                    say(found.length ? `${found.length} threat model${found.length === 1 ? '' : 's'} in ${base.repo} (${branch}). Click one to open it.${more}` : `No Threat Tiger models found in ${base.repo} (${branch}).${more}`, found.length ? 'muted' : 'warning');
+                } catch (err) {
+                    say(err instanceof GitSyncError ? err.message : `Could not browse the repository: ${err.message}`, 'danger');
+                } finally { this.gitImportBusy = false; }
+            }
+
+            readGitTargets() {
+                let v; try { v = JSON.parse(localStorage.getItem(GIT_TARGETS_KEY) || '[]'); } catch { v = []; }
+                if (!Array.isArray(v)) return [];
+                return v.filter(isPlainObject).map(t => ({ cfg: normalizeGitSync(t.cfg), title: toText(t.title).slice(0, 80) })).filter(t => t.cfg).slice(0, 20);
+            }
+            /** Remembers a target this browser synced (newest first), for the switch menu next to Sync. */
+            recordGitTarget(cfg) {
+                const key = gitConfigKey(cfg);
+                const list = this.readGitTargets().filter(t => gitConfigKey(t.cfg) !== key);
+                list.unshift({ cfg, title: toText(this.state.projectTitle).replace(/\s+/g, ' ').trim().slice(0, 80) });
+                this.safeSetItem(GIT_TARGETS_KEY, JSON.stringify(list.slice(0, 20)));
+                this.renderGitTargetsMenu();
+            }
+            forgetGitTarget(cfg) {
+                const key = gitConfigKey(cfg);
+                this.safeSetItem(GIT_TARGETS_KEY, JSON.stringify(this.readGitTargets().filter(t => gitConfigKey(t.cfg) !== key)));
+                this.renderGitTargetsMenu();
+            }
+            renderGitTargetsMenu() {
+                const wrap = document.getElementById('git-targets-dropdown'), menu = document.getElementById('git-targets-menu');
+                if (!wrap) return;
+                const current = normalizeGitSync(this.state.gitSync), curKey = current ? gitConfigKey(current) : '';
+                const targets = this.readGitTargets();
+                const others = targets.filter(t => gitConfigKey(t.cfg) !== curKey);
+                wrap.classList.toggle('d-none', !current || !others.length);
+                const head = document.createElement('li'), h6 = document.createElement('h6');
+                h6.className = 'dropdown-header'; h6.textContent = 'Synced models in this browser'; head.appendChild(h6);
+                menu.replaceChildren(head, ...targets.map(t => {
+                    const li = document.createElement('li'); li.className = 'd-flex align-items-stretch';
+                    const b = document.createElement('button'); b.type = 'button'; b.className = 'dropdown-item text-wrap flex-grow-1';
+                    const k = gitConfigKey(t.cfg); b.setAttribute('data-target-key', k);
+                    if (k === curKey) { b.classList.add('active'); b.setAttribute('aria-current', 'true'); }
+                    const title = document.createElement('div'); title.className = 'fw-semibold'; title.textContent = t.title || t.cfg.path;
+                    const sub = document.createElement('div'); sub.className = 'extra-small opacity-75'; sub.textContent = `${t.cfg.repo} (${t.cfg.branch}) ${t.cfg.path}`;
+                    b.append(title, sub);
+                    b.addEventListener('click', () => { if (k !== curKey) this.switchGitTarget(t.cfg); });
+                    const x = document.createElement('button'); x.type = 'button'; x.className = 'btn btn-sm btn-link text-muted px-2';
+                    x.setAttribute('aria-label', `Remove ${t.title || t.cfg.path} from this list`); x.title = 'Remove from this list';
+                    const xi = document.createElement('i'); xi.className = 'bi bi-x-lg'; xi.setAttribute('aria-hidden', 'true'); x.appendChild(xi);
+                    x.addEventListener('click', (ev) => { ev.stopPropagation(); this.forgetGitTarget(t.cfg); });
+                    li.append(b); if (k !== curKey) li.append(x);
+                    return li;
+                }));
+            }
+            /** Loads the model synced at cfg and makes it this model's sync target. Unsynced changes: asks first (History keeps them). */
+            async switchGitTarget(cfg) {
+                if (this.gitSyncBusy) return;
+                if (!this.readGitApproved().has(gitApprovalKey(cfg))) { this.openGitSettings(`Allow ${cfg.repo} (${cfg.branch}) ${cfg.path} with Connect before switching to it.`, 'warning'); return; }
+                const cur = normalizeGitSync(this.state.gitSync);
+                const st = cur && this.readGitSyncState(cur);
+                const unsynced = !!cur && (!st || st.hash !== await this.gitModelHash(this.state));
+                const go = async () => {
+                    const btn = document.getElementById('btn-git-sync');
+                    this.gitSyncBusy = true; btn.classList.add('syncing'); btn.setAttribute('aria-busy', 'true');
+                    try {
+                        const token = await this.gitTokenFor(cfg);
+                        if (!token) return;
+                        const remote = await GitRemote.read(cfg, token);
+                        if (!remote.exists) { this.notify(`${cfg.path} is no longer in ${cfg.repo} (${cfg.branch}). Remove it from the list, or connect to it again in Settings → Sync.`, 'warning'); return; }
+                        let parsed; try { parsed = JSON.parse(remote.text); } catch { throw new GitSyncError(`${cfg.path} in the repository is not valid JSON, so it was not loaded.`); }
+                        const outcome = await new Promise(resolve => this.importWorkspaceJsonText(JSON.stringify(parsed), `${cfg.repo}/${cfg.path}`, () => {}, (applied, info) => resolve({ applied, info })));
+                        if (!outcome.applied) return;
+                        this.state.gitSync = cfg; this.saveSessionToLocalStorage(); this.renderGitSyncButton();
+                        this.writeGitSyncState(cfg, { remoteId: remote.id, hash: await this.gitModelHash(this.state), strippedImages: outcome.info.strippedImages || {} });
+                        this.recordGitTarget(cfg);
+                        this.notify(`Switched to ${cfg.repo} (${cfg.branch}) ${cfg.path}. The model you had open is in History.`, 'success');
+                    } catch (err) {
+                        this.notify(err instanceof GitSyncError ? err.message : `Could not switch: ${err.message}`);
+                    } finally { this.gitSyncBusy = false; btn.classList.remove('syncing'); btn.removeAttribute('aria-busy'); }
+                };
+                if (!unsynced) { await go(); return; }
+                this.confirmAction({
+                    title: 'Switch without syncing?',
+                    body: `This model has changes that are not saved to ${cur.repo} yet. Press Sync first to keep them in the repository. If you switch now they stay in History, but not in the repository.`,
+                    confirmLabel: 'Switch anyway', cancelLabel: 'Cancel', variant: 'warning', onConfirm: () => go()
+                });
             }
 
             showGitImportError(msg) {
@@ -21677,10 +21965,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                 el.textContent = msg; el.classList.toggle('d-none', !msg);
             }
 
-            async importFromGit() {
+            async importFromGit(picked = null) {
                 if (this.gitImportBusy) return;
                 const link = document.getElementById('git-import-url').value, typed = document.getElementById('git-import-token').value.trim();
-                const cfg = parseGitFileLink(link);
+                const cfg = picked || parseGitFileLink(link);
                 if (!cfg) { this.showGitImportError('Paste a GitHub or GitLab link to a .json file, for example https://github.com/owner/repo/blob/main/threat-model.json.'); return; }
                 const btn = document.getElementById('btn-git-import-go');
                 this.gitImportBusy = true; btn.disabled = true; this.showGitImportError('');
@@ -22232,7 +22520,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 clearTimeout(this.saveTimer); this.saveTimer = null;
                 clearTimeout(this.viewSaveTimer); this.viewSaveTimer = null;   // a pending view save would write canvas_view back
                 const prefixes = ['stride_workbench_', 'threat_tiger_', 'canvas_'];
-                const prefs = ['license_accepted', 'hidden_tabs', 'hidden_stencil_sets', 'hidden_palette_groups', 'hidden_icon_groups', 'view_profiles', 'active_view_profile', 'session_meta_collapsed', 'line_jumps', 'minimap_visible', 'title_block', GIT_SECRETS_KEY, GIT_STATE_KEY, GIT_APPROVED_KEY];
+                const prefs = ['license_accepted', 'hidden_tabs', 'hidden_stencil_sets', 'hidden_palette_groups', 'hidden_icon_groups', 'view_profiles', 'active_view_profile', 'session_meta_collapsed', 'line_jumps', 'minimap_visible', 'title_block', GIT_SECRETS_KEY, GIT_STATE_KEY, GIT_APPROVED_KEY, GIT_TARGETS_KEY];
                 if (this.gitTokens) this.gitTokens.clear();
                 Object.keys(localStorage).filter(k => prefixes.some(p => k.startsWith(p)) || prefs.includes(k)).forEach(k => localStorage.removeItem(k));
                 if (SnapshotStore.db) { SnapshotStore.db.close(); SnapshotStore.db = null; }

@@ -32,9 +32,9 @@ async function openImport(page, link, token) {
 
 test('the menu groups Import and Export', async ({ page }) => {
   await openApp(page, { session: demoSession() });
-  const items = await page.evaluate(() => [...document.querySelectorAll('[aria-labelledby="btn-main-menu"] > li')].slice(0, 12)
+  const items = await page.evaluate(() => [...document.querySelectorAll('[aria-labelledby="btn-main-menu"] > li')].slice(0, 13)
     .map((li) => li.querySelector('.dropdown-header') ? `# ${li.textContent.trim()}` : (li.querySelector('button') ? li.querySelector('button').id : '---')));
-  expect(items.slice(0, 11)).toEqual(['# Import', 'btn-import', 'btn-import-git', 'btn-import-mermaid', 'btn-build-from-status', '---',
+  expect(items.slice(0, 12)).toEqual(['# Import', 'btn-import', 'btn-import-git', 'btn-import-mermaid', 'btn-import-diagram', 'btn-build-from-status', '---',
     '# Export', 'btn-export', 'btn-export-mermaid', '---', '# Reports']);
 });
 
