@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VpqzIKXRMhiFDkS9X/O0kKBXYmtbIje3PfVMDsDAifc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-iIbSE79cBk0ZaJoWGLkDnRj17lp276KpKNuoeQRGmvA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -7063,6 +7063,7 @@ Orders DB,down,datastore,App,,,</pre></div>
         function mermaidStatements(text) {
             const out = [];
             text.split(/\r\n|\r|\n/).forEach(line => {
+                if (line.trim().startsWith('%%')) return;   // a comment line: a ";" in it separates nothing
                 let cur = '', quoted = false;
                 for (const ch of line) {
                     if (ch === '"') quoted = !quoted;
@@ -8427,10 +8428,13 @@ Orders DB,down,datastore,App,,,</pre></div>
             catch { throw new GitSyncError(`Could not reach ${new URL(url).host}. Check the server address and your connection, and that the server accepts requests from this page.`, 'network'); }
             let data = null;
             try { data = await res.json(); } catch { /* not JSON */ }
-            return { status: res.status, ok: res.ok, data };
+            // GitHub answers a spent rate limit with 403 (or 429); that is not a token problem.
+            const rateLimited = res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(toText(data && data.message))));
+            return { status: res.status, ok: res.ok, data, rateLimited };
         }
         function gitHttpError(r, what) {
             const msg = r.data && typeof r.data.message === 'string' ? ` (${r.data.message.slice(0, 160)})` : '';
+            if (r.rateLimited) return new GitSyncError(`The server's request limit is used up${msg}. Wait a while and try again; signed-in requests (with an access token) get a much higher limit.`, 'ratelimit');
             if (r.status === 401) return new GitSyncError('The server rejected the access token (401). Check that it is correct and has not expired.', 'auth');
             if (r.status === 403) return new GitSyncError(`The access token is not allowed to ${what} (403)${msg}. It needs read and write access to the repository's files.`, 'auth');
             return new GitSyncError(`Could not ${what}: the server answered ${r.status}${msg}.`);
@@ -8449,12 +8453,15 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (segs.includes(null)) return null;
             let cfg = null;
             const dash = segs.indexOf('-');
+            // The branch starts at segs[i]; GitHub's Raw button writes it as refs/heads/<branch> (or refs/tags/<tag>).
+            const ref = (i) => segs[i] === 'refs' && ['heads', 'tags'].includes(segs[i + 1]) && segs.length > i + 3
+                ? { branch: segs[i + 2], path: segs.slice(i + 3).join('/') } : { branch: segs[i], path: segs.slice(i + 1).join('/') };
             if (u.host === 'raw.githubusercontent.com') {
-                if (segs.length >= 4) cfg = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: segs.slice(0, 2).join('/'), branch: segs[2], path: segs.slice(3).join('/') };
+                if (segs.length >= 4) cfg = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: segs.slice(0, 2).join('/'), ...ref(2) };
             } else if (dash >= 2 && ['blob', 'raw'].includes(segs[dash + 1]) && segs.length >= dash + 4) {
-                cfg = { provider: 'gitlab', host: u.origin, repo: segs.slice(0, dash).join('/'), branch: segs[dash + 2], path: segs.slice(dash + 3).join('/') };
+                cfg = { provider: 'gitlab', host: u.origin, repo: segs.slice(0, dash).join('/'), ...ref(dash + 2) };
             } else if (segs.length >= 5 && ['blob', 'raw'].includes(segs[2])) {
-                cfg = { provider: 'github', host: u.host === 'github.com' ? GIT_PROVIDERS.github.host : `${u.origin}/api/v3`, repo: segs.slice(0, 2).join('/'), branch: segs[3], path: segs.slice(4).join('/') };
+                cfg = { provider: 'github', host: u.host === 'github.com' ? GIT_PROVIDERS.github.host : `${u.origin}/api/v3`, repo: segs.slice(0, 2).join('/'), ...ref(3) };
             }
             return cfg ? normalizeGitSync(cfg) : null;
         }
@@ -8495,7 +8502,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const body = { message, content: utf8ToBase64(text), branch: cfg.branch };
                     if (remote.exists) body.sha = remote.id;
                     r = await gitFetch(cfg, token, this.fileUrl(cfg), { method: 'PUT', body });
-                    if (r.status === 409) throw new GitSyncError('The file changed in the repository while syncing. Sync again.', 'conflict');
+                    // 409: changed since read; 422 without a sha: someone created the file after we looked.
+                    if (r.status === 409 || (r.status === 422 && !remote.exists && /sha/i.test(toText(r.data && r.data.message)))) throw new GitSyncError('The file changed in the repository while syncing. Sync again.', 'conflict');
                 } else {
                     const body = { branch: cfg.branch, content: text, commit_message: message, encoding: 'text' };
                     if (remote.exists && remote.commit) body.last_commit_id = remote.commit;
@@ -13246,8 +13254,25 @@ Orders DB,down,datastore,App,,,</pre></div>
             writeGitSyncState(cfg, st) {
                 let all = {};
                 try { all = JSON.parse(localStorage.getItem(GIT_STATE_KEY) || '{}'); if (!isPlainObject(all)) all = {}; } catch { all = {}; }
-                all[gitConfigKey(cfg)] = { remoteId: st.remoteId, hash: st.hash, at: new Date().toISOString() };
+                const prev = all[gitConfigKey(cfg)];
+                const strippedImages = 'strippedImages' in st ? st.strippedImages : (isPlainObject(prev) ? prev.strippedImages : undefined);
+                all[gitConfigKey(cfg)] = { remoteId: st.remoteId, hash: st.hash, at: new Date().toISOString(), ...(strippedImages && Object.keys(strippedImages).length && { strippedImages }) };
                 this.safeSetItem(GIT_STATE_KEY, JSON.stringify(all));
+            }
+
+            /**
+             * Puts external image addresses the user declined on a pull back into the payload saved to the repository, so
+             * declining images here never deletes them for everyone else. Returns the map still in use (shapes that still
+             * exist and have no image of their own).
+             */
+            restoreStrippedImages(payload, stripped) {
+                const kept = {};
+                if (!isPlainObject(stripped)) return kept;
+                (payload.elements || []).forEach(el => {
+                    const url = typeof stripped[el.id] === 'string' ? sanitizeImageUrl(stripped[el.id]) : '';
+                    if (url && isExternalUrl(url) && !el.imageUrl) { el.imageUrl = url; kept[el.id] = url; }
+                });
+                return kept;
             }
 
             /**
@@ -13272,10 +13297,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const st = this.readGitSyncState(cfg);
                     const localHash = await this.gitModelHash(this.state);
                     const push = async () => {
-                        const text = JSON.stringify(this.buildExportPayload(this.state, { includeLog: false }), null, 2) + '\n';
+                        const payload = this.buildExportPayload(this.state, { includeLog: false });
+                        const kept = this.restoreStrippedImages(payload, (this.readGitSyncState(cfg) || {}).strippedImages);
+                        const text = JSON.stringify(payload, null, 2) + '\n';
                         const title = toText(this.state.projectTitle).replace(/\s+/g, ' ').trim().slice(0, 60) || 'threat model';
                         const id = await GitRemote.write(cfg, token, text, `Update threat model "${title}" (Threat Tiger)`, remote);
-                        this.writeGitSyncState(cfg, { remoteId: id, hash: localHash });
+                        this.writeGitSyncState(cfg, { remoteId: id, hash: localHash, strippedImages: kept });
                         this.logEvent('CONFIGURE', `Synced: saved the model to ${GIT_PROVIDERS[cfg.provider].label} ${where} ${cfg.path}`, { undoable: false });
                         this.notify(`Saved to ${where}.`, 'success');
                         await this.writeGitReadableCopy(cfg, token);
@@ -13283,14 +13310,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const pull = async () => {
                         let parsed;
                         try { parsed = JSON.parse(remote.text); } catch { throw new GitSyncError(`${cfg.path} in the repository is not valid JSON, so it was not loaded.`); }
-                        const applied = await new Promise(resolve => {
-                            const ok = this.importWorkspaceJsonText(JSON.stringify(parsed), `${cfg.repo}/${cfg.path}`, () => resolve(true));
-                            if (!ok) resolve(false);
-                        });
-                        if (!applied) return;
+                        const outcome = await new Promise(resolve => this.importWorkspaceJsonText(JSON.stringify(parsed), `${cfg.repo}/${cfg.path}`, () => {}, (applied, info) => resolve({ applied, info })));
+                        if (!outcome.applied) return;
                         // The pulled file never decides where this model syncs to.
                         if (gitApprovalKey(normalizeGitSync(this.state.gitSync) || {}) !== gitApprovalKey(cfg)) { this.state.gitSync = cfg; this.saveSessionToLocalStorage(); this.renderGitSyncButton(); }
-                        this.writeGitSyncState(cfg, { remoteId: remote.id, hash: await this.gitModelHash(this.state) });
+                        // Images the user chose not to load stay out of this copy, but go back into the repository on the next save.
+                        this.writeGitSyncState(cfg, { remoteId: remote.id, hash: await this.gitModelHash(this.state), strippedImages: outcome.info.strippedImages || {} });
                         this.notify(`Loaded the latest version from ${where}. Your previous version is in History.`, 'success');
                         await this.writeGitReadableCopy(cfg, token);
                     };
@@ -16194,7 +16219,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             /**
              * Styled replacement for confirm(). onCancel runs when the dialog is dismissed without confirming.
              */
-            confirmAction({ title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', onConfirm, onCancel }) {
+            /** onCancel: the Cancel button, and, without onDismiss, also Esc / × / a click beside the dialog. */
+            confirmAction({ title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', onConfirm, onCancel, onDismiss }) {
                 document.getElementById('modal-confirm-delete-title').textContent = title;
                 document.getElementById('modal-confirm-delete-body').textContent = body;
                 document.getElementById('btn-confirm-cancel').textContent = cancelLabel;
@@ -16203,10 +16229,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                 btn.textContent = confirmLabel;
                 btn.className = `btn btn-sm btn-${variant}`;
                 old.replaceWith(btn);
-                let confirmed = false;
+                let confirmed = false, cancelled = false;
                 btn.addEventListener('click', () => { confirmed = true; this.confirmDeleteModal.hide(); if (onConfirm) onConfirm(); });
+                const cancelBtn = document.getElementById('btn-confirm-cancel');
+                const onCancelClick = () => { cancelled = true; };
+                cancelBtn.addEventListener('click', onCancelClick);
                 const modalEl = document.getElementById('modal-confirm-delete');
-                modalEl.addEventListener('hidden.bs.modal', () => { if (!confirmed && onCancel) onCancel(); }, { once: true });
+                modalEl.addEventListener('hidden.bs.modal', () => {
+                    cancelBtn.removeEventListener('click', onCancelClick);
+                    if (confirmed) return;
+                    if (onDismiss && !cancelled) onDismiss(); else if (onCancel) onCancel();
+                }, { once: true });
                 this.confirmDeleteModal.show();
                 setTimeout(() => btn.focus(), 200);
             }
@@ -21087,7 +21120,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             buildMermaidDiagram({ pageId } = {}) {
                 const onPage = (e) => !(this.state.pages || []).length || (e.pageId || this.state.pages[0].id) === (pageId || this.state.activePageId);
                 // Entity codes for characters that would end the label, the edge label (|) or a Markdown code fence (`).
-                const label = (s) => '"' + toText(s).replace(/"/g, '#quot;').replace(/[\r\n]+/g, ' ').replace(/[<>|`]/g, (c) => ({ '<': '#lt;', '>': '#gt;', '|': '#124;', '`': '#96;' })[c]) + '"';
+                const label = (s) => '"' + toText(s).replace(/#/g, '#35;').replace(/"/g, '#quot;').replace(/[\r\n]+/g, ' ').replace(/[<>|`]/g, (c) => ({ '<': '#lt;', '>': '#gt;', '|': '#124;', '`': '#96;' })[c]) + '"';
                 const center = (e) => ({ x: e.x + (e.width || 0) / 2, y: e.y + (e.height || 0) / 2 });
                 const zones = this.state.elements.filter(e => e.type === 'boundary' && onPage(e));
                 const zoneOf = (e) => {
@@ -21146,7 +21179,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 zones.forEach((z, i) => lines.push(`    style z${i + 1} stroke:#dc3545,stroke-dasharray: 6 4,fill:none`));
                 if (withThreats.length) lines.push(`    class ${withThreats.join(',')} threat`);
                 if (crown.length) lines.push(`    class ${crown.join(',')} crown`);
-                if (crossingEdges.length) lines.push(`    linkStyle ${crossingEdges.join(',')} stroke:#dc3545,stroke-width:3px`, '    %% Red edges cross a trust boundary (named in the label); Mermaid cannot draw boundary lines themselves.');
+                if (crossingEdges.length) lines.push(`    linkStyle ${crossingEdges.join(',')} stroke:#dc3545,stroke-width:3px`, '    %% Red edges cross a trust boundary (named in the label), since Mermaid cannot draw boundary lines themselves.');
                 return lines.join('\n') + '\n';
             }
 
@@ -21987,12 +22020,18 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             /** Validates, normalises and applies an imported model; never leaves the app half-loaded. */
-            importWorkspaceJsonText(text, fileName = 'file', onApplied = null) {
+            /**
+             * Imports a model from JSON text. onApplied runs once it replaced the current model; onSettled(applied, info)
+             * always runs exactly once when the import is over, applied or not (info.strippedImages: id → image address
+             * that was left out because the user declined external images).
+             */
+            importWorkspaceJsonText(text, fileName = 'file', onApplied = null, onSettled = null) {
+                const settle = (applied, info = {}) => { if (onSettled) onSettled(applied, info); return applied; };
                 let parsed, result;
                 try { parsed = JSON.parse(text); }
-                catch (err) { this.notify(`Could not import "${fileName}": it is not valid JSON.`); return false; }
+                catch (err) { this.notify(`Could not import "${fileName}": it is not valid JSON.`); return settle(false); }
                 try { result = normalizeSession(parsed); }
-                catch (err) { this.notify(`Could not import "${fileName}": ${err.message}`); return false; }
+                catch (err) { this.notify(`Could not import "${fileName}": ${err.message}`); return settle(false); }
 
                 // SEC-005: external images reveal to their host that the model was opened.
                 const external = result.session.elements.filter(el => isExternalUrl(el.imageUrl));
@@ -22002,16 +22041,19 @@ Orders DB,down,datastore,App,,,</pre></div>
                         title: 'Load images from other websites?',
                         body: `This model loads ${external.length} image(s) from ${hosts.join(', ')}.\nLoading them lets those websites see that you opened the model.`,
                         confirmLabel: 'Load images', cancelLabel: 'Import without them', variant: 'primary',
-                        onConfirm: () => this.applyImportedSession(result, fileName, onApplied),
+                        onConfirm: () => settle(this.applyImportedSession(result, fileName, onApplied)),
                         onCancel: () => {
-                            external.forEach(el => { el.imageUrl = ''; });
+                            const strippedImages = {};
+                            external.forEach(el => { strippedImages[el.id] = el.imageUrl; el.imageUrl = ''; });
                             result.warnings.push(`Did not load ${external.length} external image(s).`);
-                            this.applyImportedSession(result, fileName, onApplied);
-                        }
+                            settle(this.applyImportedSession(result, fileName, onApplied), { strippedImages });
+                        },
+                        // Esc, × or a click beside the dialog: nothing is imported and the current model stays.
+                        onDismiss: () => { this.notify(`Did not import "${fileName}".`, 'info'); settle(false); }
                     });
                     return true;
                 }
-                return this.applyImportedSession(result, fileName, onApplied);
+                return settle(this.applyImportedSession(result, fileName, onApplied));
             }
 
             async openDemoModel() {

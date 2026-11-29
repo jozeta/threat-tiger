@@ -113,3 +113,148 @@ test('7: a touch long-press opens the canvas menu; a short tap does not', async 
   expect(await menuOpen(page)).toBe(true);
   expect((await page.evaluate(() => app.state.selectedElementIds)).sort()).toEqual(['a', 'b', 'c']);
 });
+
+// ── git sync, import and Mermaid ──
+const crypto = require('node:crypto');
+const { demoSession, openSettingsTab } = require('./helpers');
+const TOKEN = 'ghp_TESTTOKEN0123456789'; // secret-scan:allow
+const PASS = 'correct horse battery';
+const gitSha = (t) => { const b = Buffer.from(t); return crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'); };
+async function fakeGit(page, files, { onPut, onGet } = {}) {
+  await page.route('https://img.example.com/**', r => r.fulfill({ status: 404, body: '' }));
+  await page.route('https://api.github.com/**', async (route) => {
+    const req = route.request(), url = new URL(req.url());
+    const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-ratelimit-remaining' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, PUT, POST, OPTIONS' } });
+    if (onGet && req.method() === 'GET') { const r = onGet(url); if (r) return route.fulfill({ headers: cors, ...r }); }
+    if (url.pathname === '/repos/acme/models') return route.fulfill({ headers: cors, json: { permissions: { push: true } } });
+    const m = url.pathname.match(/^\/repos\/acme\/models\/contents\/(.+)$/);
+    const f = m && files.get(decodeURIComponent(m[1]));
+    if (req.method() === 'GET') return f ? route.fulfill({ headers: cors, json: { sha: gitSha(f), encoding: 'base64', content: Buffer.from(f).toString('base64') } }) : route.fulfill({ status: 404, headers: cors, json: { message: 'Not Found' } });
+    if (req.method() === 'PUT') {
+      const body = req.postDataJSON();
+      if (onPut) { const r = onPut(body); if (r) return route.fulfill({ headers: cors, ...r }); }
+      const t = Buffer.from(body.content, 'base64').toString('utf8'); files.set(decodeURIComponent(m[1]), t);
+      return route.fulfill({ status: 201, headers: cors, json: { content: { sha: gitSha(t) } } });
+    }
+  });
+}
+async function connectGit(page) {
+  await openSettingsTab(page, 'sync');
+  await page.fill('#git-repo', 'acme/models');
+  await page.fill('#git-token', TOKEN);
+  await page.fill('#git-passphrase', PASS); await page.fill('#git-passphrase2', PASS);
+  await page.click('#btn-git-connect');
+  await expect(page.locator('#git-status')).toHaveClass(/text-success/);
+  await expect(page.locator('#modal-settings')).toBeHidden();
+}
+const notSyncing = (page) => expect(page.locator('#btn-git-sync')).not.toHaveClass(/syncing/);
+
+test('2: declining external images on a pull does not remove them from the repository on the next save', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const files = new Map();
+  await fakeGit(page, files);
+  await openApp(page, { session: demoSession() });
+  await connectGit(page);
+  await page.click('#btn-git-sync'); await notSyncing(page);
+  const m = JSON.parse(files.get('threat-model.json')); m.elements[0].imageUrl = 'https://img.example.com/logo.png';
+  files.set('threat-model.json', JSON.stringify(m, null, 2));
+  await page.click('#btn-git-sync');
+  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await page.click('#btn-confirm-cancel');   // "Import without them"
+  await notSyncing(page);
+  expect(await page.evaluate(() => app.state.elements[0].imageUrl)).toBe('');   // not loaded here
+  await page.evaluate(() => { app.state.scopeDefinition = 'edited locally'; app.saveSessionToLocalStorage(); });
+  await page.click('#btn-git-sync'); await notSyncing(page);
+  const after = JSON.parse(files.get('threat-model.json'));
+  expect(after.scopeDefinition).toBe('edited locally');
+  expect(after.elements.find(e => e.id === m.elements[0].id).imageUrl).toBe('https://img.example.com/logo.png');
+});
+
+test('9: Esc on "Load images from other websites?" cancels the import and keeps the current model', async ({ page }) => {
+  await openApp(page, { session: demoSession() });
+  const before = await page.evaluate(() => app.state.projectTitle);
+  const incoming = demoSession(s => { s.projectTitle = 'INCOMING'; s.elements[0].imageUrl = 'https://img.example.com/a.png'; });
+  await page.evaluate((t) => app.importWorkspaceJsonText(t, 'x.json'), JSON.stringify(incoming));
+  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modal-confirm-delete')).toBeHidden();
+  expect(await page.evaluate(() => app.state.projectTitle)).toBe(before);
+  // The Cancel button ("Import without them") still imports.
+  await page.evaluate((t) => app.importWorkspaceJsonText(t, 'x.json'), JSON.stringify(incoming));
+  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await page.click('#btn-confirm-cancel');
+  await expect.poll(() => page.evaluate(() => app.state.projectTitle)).toBe('INCOMING');
+});
+
+test('18: a pull that is dismissed or fails leaves the sync button usable', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const files = new Map();
+  await fakeGit(page, files);
+  await openApp(page, { session: demoSession() });
+  await connectGit(page);
+  await page.click('#btn-git-sync'); await notSyncing(page);
+  const m = JSON.parse(files.get('threat-model.json')); m.elements[0].imageUrl = 'https://img.example.com/logo.png';
+  files.set('threat-model.json', JSON.stringify(m, null, 2));
+  await page.click('#btn-git-sync');
+  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await notSyncing(page);
+  expect(await page.evaluate(() => app.gitSyncBusy)).toBe(false);
+});
+
+test('3: links from GitHub\'s Raw button (refs/heads/…) give the right branch and path', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(() => [
+    parseGitFileLink('https://raw.githubusercontent.com/acme/models/refs/heads/main/threat-model.json'),
+    parseGitFileLink('https://github.com/acme/models/raw/refs/heads/dev/sub/m.json'),
+    parseGitFileLink('https://raw.githubusercontent.com/acme/models/refs/tags/v1/m.json'),
+    parseGitFileLink('https://raw.githubusercontent.com/acme/models/main/refs/m.json'),
+  ].map(c => c && [c.branch, c.path]));
+  expect(r).toEqual([['main', 'threat-model.json'], ['dev', 'sub/m.json'], ['v1', 'm.json'], ['main', 'refs/m.json']]);
+});
+
+test('19: a used-up rate limit is reported as such and does not forget the unlocked token', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const files = new Map();
+  let limited = false;
+  await fakeGit(page, files, { onGet: (url) => limited && url.pathname.includes('/contents/') ? { status: 403, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-ratelimit-remaining', 'x-ratelimit-remaining': '0' }, json: { message: 'API rate limit exceeded for user.' } } : null });
+  await openApp(page, { session: demoSession() });
+  await connectGit(page);
+  limited = true;
+  await page.click('#btn-git-sync'); await notSyncing(page);
+  await expect(page.locator('#app-toast-container .toast').filter({ hasText: 'request limit' }).first()).toBeVisible();
+  expect(await page.evaluate(() => app.gitTokens.size)).toBe(1);
+});
+
+test('20: a file created by someone else between read and write is reported as a conflict', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const files = new Map();
+  await fakeGit(page, files, { onPut: (body) => body.sha ? null : { status: 422, json: { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' } } });
+  await openApp(page, { session: demoSession() });
+  await connectGit(page);
+  await page.click('#btn-git-sync'); await notSyncing(page);
+  await expect(page.locator('#app-toast-container .toast').filter({ hasText: 'changed in the repository while syncing' }).first()).toBeVisible();
+});
+
+test('8: Mermaid export round-trips: comments with ";" add no nodes', async ({ page }) => {
+  await openApp(page, { session: demoSession(s => { s.projectTitle = 'Pay; ments'; }) });
+  const r = await page.evaluate(() => {
+    const comps = app.state.elements.filter(e => !['boundary', 'boundary_line', 'textbox', 'headline', 'swimlane'].includes(e.type) && (e.pageId || 'p1') === app.state.activePageId);
+    const parsed = parseMermaidFlowchart(app.buildMermaidDiagram());
+    return { nodes: parsed.nodes.size, expected: comps.length, ids: [...parsed.nodes.keys()] };
+  });
+  expect(r.ids).not.toContain('Mermaid');
+  expect(r.ids).not.toContain('ments');
+});
+
+test('10: "#" in names survives the Mermaid export (no entity code)', async ({ page }) => {
+  await openApp(page, { session: demoSession(s => { s.elements.find(e => e.type === 'process').name = 'Port #443; svc'; }) });
+  const r = await page.evaluate(() => {
+    const mmd = app.buildMermaidDiagram();
+    const parsed = parseMermaidFlowchart(mmd);
+    return { has: mmd.includes('Port #35;443; svc'), labels: [...parsed.nodes.values()].map(n => n.label) };
+  });
+  expect(r.has).toBe(true);
+  expect(r.labels).toContain('Port #443; svc');
+});
