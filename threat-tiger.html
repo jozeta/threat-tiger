@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hZEaviRVxJb6aWle0chmyCW4+xcg8jRNXclSP/ABFeQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nLRGutQFE1vdSWjDR9Se7KTnI2NGZSIXDUmS0toygwo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6315,11 +6315,11 @@ Orders DB,down,datastore,App,,,</pre></div>
         function isPlainObject(value) {
             return value !== null && typeof value === 'object' && !Array.isArray(value);
         }
-        /** Shallow copy that never carries prototype-altering keys from untrusted JSON. */
         /** On/off fields in an imported model are real booleans: "false" (a string) must not count as on. */
         function coerceFlags(obj, raw, keys) {
             keys.forEach(k => { if (k in raw) obj[k] = raw[k] === true || raw[k] === 'true'; });
         }
+        /** Shallow copy that never carries prototype-altering keys from untrusted JSON. */
         function copyPlain(obj) {
             const out = {};
             Object.keys(obj).forEach(k => { if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') out[k] = obj[k]; });
@@ -9967,6 +9967,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         if (threats.length) this.takeSnapshot(`Before deleting page "${pageObj.name}"`, true);
                         const idx = s.pages.findIndex(p => p.id === id);
                         s.elements = s.elements.filter(e => !elIds.has(e.id));
+                        this.pruneLoneGroups();
                         s.flows = s.flows.filter(f => !gone.has(f.id));
                         s.threats = s.threats.filter(t => !gone.has(t.elementId));
                         s.pages = s.pages.filter(p => p.id !== id);
@@ -11403,6 +11404,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         const item = this.state.elements.find(el => el.id === this.state.selectedElementIds[0]);
                         if (item && item.type === 'custom_image') {
                             item.imageUrl = sanitizeImageUrl(ev.target.value);
+                            this.forgetStrippedImages(item.id);   // changed by hand: a declined address is not put back
                             if (ev.target.value.trim() && !item.imageUrl) this.notify('That image address is not supported. Use an https:// link or upload a file.', 'warning');
                             this.logEvent("CHANGE", `Updated custom image URL path source for component "${item.name}"`);
                             this.renderSvgDiagramElements(); this.saveSessionToLocalStorage();
@@ -11421,6 +11423,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                                     const url = await this.downscaleImageDataUrl(e.target.result, 1024);
                                     if (!url) { this.notify(`"${file.name}" could not be read as an image, so it was not used.`, 'warning'); return; }
                                     item.imageUrl = url;
+                                    this.forgetStrippedImages(item.id);
                                     document.getElementById('props-input-image-url').value = item.imageUrl;
                                     this.logEvent("CHANGE", `Uploaded local file image data source for component "${item.name}"`);
                                     this.renderSvgDiagramElements(); this.saveSessionToLocalStorage();
@@ -12930,7 +12933,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                 window.addEventListener('blur', () => this.closeCanvasMenu());
                 // Zooming or scrolling moves the canvas out from under the menu, so its actions would point at the wrong place.
                 document.addEventListener('wheel', (ev) => { if (!menu.contains(ev.target)) this.closeCanvasMenu(); }, { capture: true, passive: true });
-                document.addEventListener('scroll', (ev) => { if (!menu.contains(ev.target)) this.closeCanvasMenu(); }, true);
+                // Only a scroll that moves the canvas (the page or an area holding it): side panels re-render and scroll on
+                // their own when the menu selects a shape, and that must not close it.
+                document.addEventListener('scroll', (ev) => {
+                    const t = ev.target;
+                    if (t === document || t === document.documentElement || t === document.body || (t && t.contains && t !== menu && t.contains(this.dom.svg))) this.closeCanvasMenu();
+                }, true);
             }
             // ── end canvas editing basics ──
 
@@ -12957,9 +12965,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                 // A lane copy that overlaps the original would claim the original's shapes (cells go by position): put it below.
                 const laneClips = this.clipboard.elements.filter(e => e.type === 'swimlane');
                 if (laneClips.length) {
+                    // Below every lane on the page, not just the original: a copy over another lane would take its shapes too.
                     const bottom = (l) => { const g = this.swimlaneGeometry(l); return (l.y || 0) + g.titleHeight + g.headerHeight + g.rowHeights.reduce((a, b) => a + b, 0); };
-                    const span = Math.max(...laneClips.map(bottom)) - Math.min(...laneClips.map(l => l.y || 0));
-                    offX = 0; offY = (span + 40) * this.pasteCount;
+                    const lanesHere = this.state.elements.filter(e => e.type === 'swimlane' && this.onActivePage(e));
+                    offX = 0; offY = Math.max(...[...lanesHere, ...laneClips].map(bottom)) + 40 - Math.min(...laneClips.map(l => l.y || 0));
                 }
                 const stamp = Date.now();
                 const rand = () => Math.floor(Math.random() * 100000);
@@ -13294,6 +13303,23 @@ Orders DB,down,datastore,App,,,</pre></div>
              * declining images here never deletes them for everyone else. Returns the map still in use (shapes that still
              * exist and have no image of their own).
              */
+            /**
+             * Forgets declined image addresses: all of them when another model is loaded (they belong to the model that
+             * was pulled, not to whatever syncs to the same place next), or one shape's when its image is changed by hand.
+             */
+            forgetStrippedImages(elementId = null) {
+                let all;
+                try { all = JSON.parse(localStorage.getItem(GIT_STATE_KEY) || '{}'); } catch { return; }
+                if (!isPlainObject(all)) return;
+                let changed = false;
+                Object.values(all).forEach(st => {
+                    if (!isPlainObject(st) || !isPlainObject(st.strippedImages)) return;
+                    if (elementId === null) { delete st.strippedImages; changed = true; }
+                    else if (elementId in st.strippedImages) { delete st.strippedImages[elementId]; changed = true; }
+                });
+                if (changed) this.safeSetItem(GIT_STATE_KEY, JSON.stringify(all));
+            }
+
             restoreStrippedImages(payload, stripped) {
                 const kept = {};
                 if (!isPlainObject(stripped)) return kept;
@@ -16044,7 +16070,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const CELL = 400, grid = new Map(), cellOf = (v) => Math.floor(v / CELL);
                 obstacles.forEach(o => {
                     if (o.x > b.x + gap || o.x + o.w < a.x - gap || o.y > b.y + gap || o.y + o.h < a.y - gap) return;
-                    for (let gx = cellOf(o.x - gap); gx <= cellOf(o.x + o.w + gap); gx++) for (let gy = cellOf(o.y - gap); gy <= cellOf(o.y + o.h + gap); gy++) {
+                    // Only the cells in view: one huge shape (an imported 1e8-wide zone) must not mean billions of cells.
+                    const gx0 = Math.max(cellOf(o.x - gap), cellOf(a.x - gap)), gx1 = Math.min(cellOf(o.x + o.w + gap), cellOf(b.x + gap));
+                    const gy0 = Math.max(cellOf(o.y - gap), cellOf(a.y - gap)), gy1 = Math.min(cellOf(o.y + o.h + gap), cellOf(b.y + gap));
+                    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
                         const k = `${gx},${gy}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
                     }
                 });
@@ -16267,9 +16296,9 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             /**
-             * Styled replacement for confirm(). onCancel runs when the dialog is dismissed without confirming.
+             * Styled replacement for confirm(). onCancel runs for the Cancel button and, when there is no onDismiss, also
+             * for Esc, × or a click beside the dialog; with onDismiss those run onDismiss instead.
              */
-            /** onCancel: the Cancel button, and, without onDismiss, also Esc / × / a click beside the dialog. */
             confirmAction({ title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', onConfirm, onCancel, onDismiss }) {
                 document.getElementById('modal-confirm-delete-title').textContent = title;
                 document.getElementById('modal-confirm-delete-body').textContent = body;
@@ -21751,6 +21780,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     s.threats = s.threats.filter(t => !ids.has(t.elementId) && !flowIds.has(t.elementId));
                     s.flows = s.flows.filter(f => !flowIds.has(f.id));
                     s.elements = s.elements.filter(e => !ids.has(e.id));
+                    this.pruneLoneGroups();
                     s.selectedElementIds = []; s.selectedFlowId = null;
                     deleted = ids.size;
                 }
@@ -22088,9 +22118,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 }); input.click();
             }
 
-            /** Validates, normalises and applies an imported model; never leaves the app half-loaded. */
             /**
-             * Imports a model from JSON text. onApplied runs once it replaced the current model; onSettled(applied, info)
+             * Validates, normalises and applies an imported model from JSON text; never leaves the app half-loaded. onApplied runs once it replaced the current model; onSettled(applied, info)
              * always runs exactly once when the import is over, applied or not (info.strippedImages: id → image address
              * that was left out because the user declined external images).
              */
@@ -22162,6 +22191,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     this.notify(`Could not import "${fileName}": ${err.message}`);
                     return false;
                 }
+                this.forgetStrippedImages();   // a git pull writes its own list again right after
                 this.logEvent("CONFIGURE", `Imported "${fileName}": ${this.state.elements.length} components, ${this.state.flows.length} data flows, ${this.state.threats.length} threats.`, { undoable: false });
                 this.resetUndoHistory();
                 this.isCanvasUnsaved = false;
@@ -22183,6 +22213,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     confirmLabel: 'Clear and start over',
                     onConfirm: () => {
                         this.takeSnapshot('Before reset', true);
+                        this.forgetStrippedImages();
                         this.state = new ThreatModelSession();
                         this.forgetPageViews();
                         this.state.activeUser = this.rememberedOperatorName();
@@ -22316,7 +22347,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.notify('Your saved model could not be opened, so a blank model was started. The old data was kept aside.', 'danger', {
                     label: 'Download old data', sticky: true,
                     onClick: () => {
-                        const kept = localStorage.getItem('threat_tiger_quarantined_session') || raw || '';
+                        const kept = raw || localStorage.getItem('threat_tiger_quarantined_session') || '';   // the data that just failed, not an older copy
                         this.downloadBlob(new Blob([kept], { type: 'application/json' }), 'threat-tiger-recovered.json');
                     }
                 });
@@ -22421,13 +22452,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!svg && !/^data:image\/(png|jpe?g|webp|bmp|gif)/i.test(dataUrl)) { resolve(sanitizeImageUrl(dataUrl)); return; }
                     const img = new Image();
                     img.onload = () => {
-                        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-                        if (scale === 1 && dataUrl.length < 400000) { resolve(dataUrl); return; }
-                        const canvas = document.createElement('canvas');
-                        canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
-                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                        const webp = canvas.toDataURL('image/webp', 0.85);
-                        resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
+                        try {
+                            if (!img.width || !img.height) { resolve(''); return; }   // e.g. an SVG with only a viewBox: no size to draw at
+                            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+                            if (scale === 1 && dataUrl.length < 400000) { resolve(dataUrl); return; }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+                            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                            const webp = canvas.toDataURL('image/webp', 0.85);
+                            const out = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+                            resolve(/^data:image\//.test(out) ? out : '');
+                        } catch (err) { console.warn('[ThreatTiger] Image could not be scaled', err); resolve(''); }   // e.g. a tainted canvas
                     };
                     img.onerror = () => resolve('');
                     img.src = dataUrl;

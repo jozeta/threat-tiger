@@ -379,3 +379,61 @@ test('21: rendering a large model does not filter the register per shape', async
   });
   expect(r.calls).toBeLessThan(50);
 });
+
+// ── review findings on the 1.25.1 fixes ──
+test('review: one huge imported shape does not hang palette placement', async ({ page }) => {
+  await openApp(page, { session: { projectTitle: 'h', activeUser: 'Tester', flows: [], threats: [], elements: [
+    { id: 'z', type: 'boundary', name: 'Huge', x: -5e7, y: -5e7, width: 1e8, height: 1e8 }, { id: 'p', type: 'process', name: 'P', x: 0, y: 0, width: 1e7, height: 1e7, secProps: {} }] } });
+  const ms = await page.evaluate(() => { const t = performance.now(); app.freeSpotInView('boundary', 400, 300); app.freeSpotInView('process', 240, 80); return performance.now() - t; });
+  expect(ms).toBeLessThan(500);
+});
+
+test('review: the canvas menu stays open when a side panel scrolls by itself', async ({ page }) => {
+  await openApp(page, { session: groupModel() });
+  await page.evaluate(() => app.openCanvasMenuForSelection());
+  expect(await menuOpen(page)).toBe(true);
+  await page.evaluate(() => { const panel = document.querySelector('#props-panel, .sidebar-right, aside') || document.body.firstElementChild; const d = document.createElement('div'); d.style.cssText = 'height:50px;overflow:auto'; d.innerHTML = '<div style="height:500px"></div>'; panel.appendChild(d); d.scrollTop = 100; });
+  await page.waitForTimeout(100);
+  expect(await menuOpen(page)).toBe(true);
+});
+
+test('review: an SVG upload without a size is refused instead of becoming a broken image', async ({ page }) => {
+  await openApp(page);
+  const out = await page.evaluate(async () => {
+    const body = '<rect width="1" height="1"/>'.repeat(20000);
+    const svg = 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${body}</svg>`);
+    return app.downscaleImageDataUrl(svg, 1024);
+  });
+  expect(out === '' || /^data:image\//.test(out)).toBe(true);
+  expect(out).not.toBe('data:,');
+});
+
+test('review: duplicating a lane with another lane below it does not cover that lane', async ({ page }) => {
+  const s = laneModel([{ id: 'l2', type: 'swimlane', name: 'Lane B', x: 0, y: 0, columns: ['A'], rows: ['R'], pageId: 'p1' }]);
+  await openApp(page, { session: s });
+  // put lane B right under lane A
+  await page.evaluate(() => { const g = app.swimlaneGeometry(app.state.elements[0]); const l2 = app.state.elements.find(e => e.id === 'l2'); l2.y = g.titleHeight + g.headerHeight + g.rowHeights.reduce((a, b) => a + b, 0) + 20; app.refreshAppViewVisualWorkspace(); });
+  await page.evaluate(() => { app.state.selectedElementIds = ['l']; app.refreshAppViewVisualWorkspace(); app.duplicateSelection(); });
+  const r = await page.evaluate(() => {
+    const box = (l) => { const g = app.swimlaneGeometry(l); return { x: l.x, y: l.y, w: g.rowHeaderWidth + g.colWidths.reduce((a, b) => a + b, 0), h: g.titleHeight + g.headerHeight + g.rowHeights.reduce((a, b) => a + b, 0) }; };
+    const lanes = app.state.elements.filter(e => e.type === 'swimlane').map(box);
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    return lanes.some((a, i) => lanes.some((b, j) => i < j && hit(a, b)));
+  });
+  expect(r).toBe(false);
+});
+
+test('review: declined images are forgotten when another model is loaded or the image is changed', async ({ page }) => {
+  await openApp(page, { session: demoSession() });
+  const r = await page.evaluate(() => {
+    const key = 'threat_tiger_git_sync_state';
+    const k = Object.keys(localStorage).find(x => /git.*state/i.test(x)) || key;
+    const cfg = normalizeGitSync({ provider: 'github', repo: 'acme/models', branch: 'main', path: 'threat-model.json' });
+    app.writeGitSyncState(cfg, { remoteId: 'a'.repeat(40), hash: 'h', strippedImages: { [app.state.elements[0].id]: 'https://img.example.com/x.png' } });
+    const before = !!(app.readGitSyncState(cfg) || {}).strippedImages;
+    app.importWorkspaceJsonText(JSON.stringify(app.buildExportPayload(app.state)), 'other.json');
+    return { before, after: !!(app.readGitSyncState(cfg) || {}).strippedImages, k };
+  });
+  expect(r.before).toBe(true);
+  expect(r.after).toBe(false);
+});

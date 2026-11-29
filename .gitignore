@@ -46,3 +46,9 @@ coverage/
 test-results/
 playwright-report/
 npm-debug.log*
+dist/
+build/
+out/
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
