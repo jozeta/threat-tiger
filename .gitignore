@@ -1,12 +1,35 @@
-node_modules/
-test-results/
-playwright-report/
-.remember/
+# macOS
 .DS_Store
-
-# --- Baseline: macOS, Claude Code and secrets ---
 ._*
+.AppleDouble
+.LSOverride
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.stackdump
+~$*
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+# Claude Code and its tools
 .claude/settings.local.json
+.claude/worktrees/
+.worktrees/
+.superpowers/
+.remember/
+.playwright-mcp/
+PRODUCT_RESEARCH_AND_FEATURE_ROADMAP.md
+reports/
+research_notes/
+# Secrets
 .env
 .env.*
 !.env.example
@@ -14,3 +37,12 @@ playwright-report/
 *.key
 *.p12
 *.pfx
+# Logs
+*.log
+logs/
+# Node / tests
+node_modules/
+coverage/
+test-results/
+playwright-report/
+npm-debug.log*
