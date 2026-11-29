@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.25.1** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.26.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,10 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.26.0**
+*   **Import a diagram** from Threat Dragon (with its threats), draw.io / diagrams.net or Excalidraw, also from PNG and SVG pictures they exported. A plain picture gets a copy-and-paste prompt for any AI chat that turns it into Mermaid. See [Importing a diagram](#importing-a-diagram-from-threat-dragon-drawio-excalidraw-or-a-picture).
+*   **Git sync:** pick the branch from a list, browse the repository's folders and files, find the threat models in a repository (or a GitHub user's repositories), and switch between your synced models from a menu next to ⟳.
 
 **1.25.1** fixes 24 bugs from a full bug check: undo with swimlanes, a touch long-press for the right-click menu, groups across pages, git sync keeping images you chose not to load, GitHub *Raw* links, Mermaid comments and `#`, a safer recovery of a saved model that cannot be opened, and faster Insights, live status and placement on big models. See the [changelog](CHANGELOG.md).
 
@@ -160,6 +164,14 @@ All other actions (import, export, reports, History, help) are in the **☰ menu
 1.  Copy the link to the `.json` file: its page (`https://github.com/owner/repo/blob/main/threat-model.json`, GitLab `https://gitlab.com/group/project/-/blob/main/threat-model.json`) or its raw link. Self-hosted GitLab and GitHub Enterprise links work too; a branch name containing `/` is not supported.
 2.  Open **☰ → Import threat model from git…**, paste the link and press **Open**. Only the server in the link is contacted. The file is checked like any imported model and opened; your current model is saved to History first.
 3.  For a **private repository**, paste an access token that can read the file (used for that one download, never saved), or leave the field empty to use the token saved for that server under **Settings → Sync** (you are asked for its passphrase).
+4.  **Browse instead of pasting a link:** under *Or browse a repository* enter `owner/repository`, a GitHub user or organisation (choose one of their public repositories), or a GitLab project address, and press **Browse**. The Threat Tiger models in it are listed by title (JSON files are checked by content, likely names such as `*.threat-tiger.json` and `threat-model.json` first, at most 25 per repository); click one to open it.
+
+### Importing a diagram from Threat Dragon, draw.io, Excalidraw or a picture
+
+1.  Open **☰ → Import diagram (Threat Dragon, draw.io, image)…** and drop or choose a file. It is read in your browser and never sent anywhere.
+2.  These are read exactly, with positions: **Threat Dragon** models (`.json`, v1 and v2, including their threats and one page per diagram), **draw.io / diagrams.net** files (`.drawio`, `.xml`), **Excalidraw** files (`.excalidraw`), and **PNG or SVG pictures exported from draw.io or Excalidraw** (both keep the diagram inside the picture by default). Cylinders become data stores, actors external entities, containers and dashed areas trust zones; when a shape says nothing, a label such as "database" or "customer" decides.
+3.  **Import** replaces the current model; the old one goes to History first.
+4.  **A plain picture** (screenshot, photo, whiteboard) has no diagram data. Press **Copy prompt**, paste the prompt and the picture into any AI chat, paste its Mermaid answer back and press **Open in Mermaid import**. Threat Tiger itself sends nothing; check the result, because an AI can misread arrows and dashed lines.
 
 ### Syncing with GitHub or GitLab
 
@@ -168,14 +180,16 @@ All other actions (import, export, reports, History, help) are in the **☰ menu
     - **Service:** GitHub or GitLab.
     - **Server:** defaults to `https://api.github.com` or `https://gitlab.com`. For GitHub Enterprise use `https://your-host/api/v3`; for self-hosted GitLab use `https://your-host`.
     - **Repository:** `owner/name` (GitLab: `group/subgroup/project`).
-    - **Branch:** defaults to `main`.
-    - **File in the repository:** defaults to `threat-model.json`.
+    - **Branch:** defaults to `main`. The list button next to it shows the repository's branches.
+    - **File in the repository:** defaults to `threat-model.json`; folders work (`models/payments/threat-model.json`). The folder button next to it lists the repository's folders and JSON files: pick a file, or a folder to put `threat-model.json` in.
     - **Also commit a readable copy (Markdown):** off by default. Also writes a Markdown file that GitHub and GitLab show with the diagram drawn. It is written fresh on every sync and never read back: edits made to it in the repository are overwritten, and an unchanged model makes no new commit. To change these settings later, change them and press **Connect** again (the token can stay empty).
     - **Readable copy file:** the path of that file in the repository, ending in `.md`; defaults to `README.md`, the repository's front page. It replaces any file with that name.
     - **Include in the readable copy:** any of **Diagram** (Mermaid; flows that cross a trust boundary are red), **Risk summary**, **Threats** (one block each: severity, risk score, likelihood and impact, status, description, mitigations), **Mitigations**, **Data flows** and **Components**; all are ticked by default and are written in that order, like the printed report.
     - **Access token** and a **passphrase** (8+ characters) that encrypts the token in this browser.
 3.  Press **Connect**. Threat Tiger checks that the token can open the repository, then shows the **⟳** sync button next to ☰.
 4.  Press **⟳** to sync. If only your copy changed, it is saved to the repository (as a commit in the git-friendly JSON format); if only the repository copy changed, it is loaded (your previous version goes to History); if both changed, you choose **Keep mine**, **Take theirs** or **Cancel**. After a reload, the first sync asks for your passphrase.
+
+**Several models:** every model you connect or sync is remembered in this browser (up to 20). With more than one, a **⌄** menu next to ⟳ switches between them: the open model goes to History, and if it has changes that are not synced you are asked first. **×** removes a model from the list.
 
 The sync settings (service, server, repository, branch, file and the readable copy settings; never the token or passphrase) are part of the model and of **☰ → Export JSON**, so a colleague who opens your JSON gets the ⟳ button straight away and only needs to enter their own token. **Forget token** removes the token from this browser; **Remove sync from this model** removes the settings.
 

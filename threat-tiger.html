@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-4+FeF6SjLPwuWY9FNCeNSBFp7UbTlKU6zZMmncZWTgE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-wJVd3uCpu4fIvfS3eiUkjPkWJyKUJVsFar3w70+kD6Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -1941,6 +1941,8 @@
             /* Settings: anchored near the top with a fixed height, so it never moves when a tab or section changes size;
            the header and tab bar stay put and only the tab content scrolls. */
         .git-browse-list { max-height: 260px; overflow-y: auto; }
+        .git-targets-toggle { width: 20px; }
+        @media (max-width: 400px) { .header-actions { gap: 0.25rem !important; } }   /* room for the sync switch on a phone */
         .git-browse-list .list-group-item { min-height: 44px; }
         .settings-dialog { margin-top: max(0.75rem, env(safe-area-inset-top)); margin-bottom: 0.75rem; }
         .settings-dialog .modal-content { height: min(860px, calc(100dvh - 1.5rem - env(safe-area-inset-top))); }
@@ -1984,11 +1986,11 @@
                 <button type="button" class="badge bg-warning text-dark border-0 ms-2 d-none" id="review-mode-badge"
                     title="Review mode: the layout is frozen. Click to turn it off."><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Review mode</button>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 header-actions">
             <div class="btn-group">
                 <button class="btn btn-sm btn-outline-light px-2 d-none" type="button" id="btn-git-sync" aria-label="Sync with the repository" title="Sync with the repository"><i class="bi bi-arrow-repeat fs-5 lh-1" aria-hidden="true"></i></button>
                 <div class="dropdown d-none" id="git-targets-dropdown">
-                    <button class="btn btn-sm btn-outline-light px-1 h-100" type="button" id="btn-git-targets" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch to another synced model" title="Switch to another synced model"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                    <button class="btn btn-sm btn-outline-light px-0 h-100 git-targets-toggle" type="button" id="btn-git-targets" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch to another synced model" title="Switch to another synced model"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
                     <ul class="dropdown-menu dropdown-menu-end shadow" id="git-targets-menu" style="min-width: 280px; max-width: min(420px, 92vw);"></ul>
                 </div>
             </div>
@@ -4890,6 +4892,7 @@
                             <ul>
                                 <li><a href="#help/import-export" data-help-toc="import-export"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>Import &amp; export</a></li>
                                 <li><a href="#help/git-import" data-help-toc="git-import"><i class="bi bi-cloud-download" aria-hidden="true"></i>Import from git</a></li>
+                                <li><a href="#help/diagram-import" data-help-toc="diagram-import"><i class="bi bi-image" aria-hidden="true"></i>Import a diagram</a></li>
                                 <li><a href="#help/git-sync" data-help-toc="git-sync"><i class="bi bi-git" aria-hidden="true"></i>Git sync</a></li>
                                 <li><a href="#help/history" data-help-toc="history"><i class="bi bi-clock-history" aria-hidden="true"></i>History &amp; clearing data</a></li>
                             </ul>
@@ -5862,6 +5865,18 @@ Orders DB,down,datastore,App,,,</pre></div>
         <li><strong>Copy the file's link</strong> on GitHub or GitLab: the page of the <code>.json</code> file (<code>…/blob/main/threat-model.json</code>, GitLab <code>…/-/blob/main/…</code>) or its raw link. Self-hosted GitLab and GitHub Enterprise work too.</li>
         <li><strong>☰ → Import threat model from git…</strong>, paste the link and press <em>Open</em>. The file is downloaded from that server only, checked like any imported model and opened; your current model goes to History first.</li>
         <li><strong>A private repository</strong> needs an access token that can read it: paste it in the dialog (used once, not saved), or leave it empty to use the token saved for that server in Settings → Sync (you are asked for its passphrase).</li>
+        <li><strong>Don't know the file?</strong> Under <em>Or browse a repository</em> enter <code>owner/repository</code>, a GitHub user or organisation (to pick one of their public repositories), or a GitLab project's address, and press <em>Browse</em>. The Threat Tiger models in it are listed with their title; click one to open it. JSON files are checked by their content, likely names first (<code>*.threat-tiger.json</code>, <code>threat-model.json</code>), at most 25 per repository.</li>
+    </ol>
+</section>
+
+<section class="tt-help-section" id="help-diagram-import" aria-labelledby="help-h-diagram-import">
+    <div class="tt-help-kicker">Files &amp; sync</div>
+    <h3 id="help-h-diagram-import" tabindex="-1"><i class="bi bi-image" aria-hidden="true"></i>Import a diagram (Threat Dragon, draw.io, Excalidraw or a picture)</h3>
+    <ol class="tt-help-steps">
+        <li><strong>☰ → Import diagram (Threat Dragon, draw.io, image)…</strong> and drop or choose a file. It is read in your browser and never sent anywhere.</li>
+        <li><strong>Read exactly:</strong> a <em>Threat Dragon</em> model (<code>.json</code>, v1 and v2: components, trust boundaries, flows and their threats, one page per diagram), a <em>draw.io / diagrams.net</em> file (<code>.drawio</code>, <code>.xml</code>) and an <em>Excalidraw</em> file (<code>.excalidraw</code>), and PNG or SVG pictures exported from draw.io or Excalidraw, which keep the diagram inside them by default. Positions are kept; cylinders become data stores, actors external entities, containers and dashed areas trust zones, and a label like "database" or "user" decides when the shape doesn't.</li>
+        <li><strong>Import</strong> replaces the current model, which goes to History first.</li>
+        <li><strong>A plain picture</strong> (screenshot, photo, whiteboard, a rendered Mermaid chart) holds no diagram data. Press <em>Copy prompt</em>, paste the prompt and the picture into any AI chat, paste its Mermaid answer into the box and press <em>Open in Mermaid import</em>. Check the result: an AI can misread arrows and dashed lines.</li>
     </ol>
 </section>
 
@@ -5870,6 +5885,8 @@ Orders DB,down,datastore,App,,,</pre></div>
     <h3 id="help-h-git-sync" tabindex="-1"><i class="bi bi-git" aria-hidden="true"></i>Git sync with GitHub or GitLab</h3>
     <ol class="tt-help-steps">
         <li><strong>Create an access token:</strong> on GitHub a fine-grained token for the one repository with <em>Contents: Read and write</em>; on GitLab a personal or project token with the <em>api</em> scope.</li>
+        <li><strong>Branch and file:</strong> the <i class="bi bi-list-ul" aria-hidden="true"></i> button next to <em>Branch</em> lists the repository's branches, and <i class="bi bi-folder2-open" aria-hidden="true"></i> next to <em>File in the repository</em> lists its folders and JSON files: pick a file to sync to it, or a folder to keep <code>threat-model.json</code> in it. They use the token you typed, or the one already unlocked; a public repository needs none.</li>
+        <li><strong>Several models:</strong> every model you connect or sync is remembered in this browser. When there is more than one, a <i class="bi bi-chevron-down" aria-hidden="true"></i> menu next to ⟳ switches between them (the open model goes to History; with changes that are not synced you are asked first). <i class="bi bi-x-lg" aria-hidden="true"></i> removes one from the list.</li>
         <li><strong>Fill in</strong> ☰ → Settings… → <em>Sync</em>: service, server (defaults to <code>https://api.github.com</code> or <code>https://gitlab.com</code>; GitHub Enterprise <code>https://host/api/v3</code>), repository (<code>owner/name</code>, GitLab <code>group/subgroup/project</code>), branch (<code>main</code>), file (<code>threat-model.json</code>), the token and a passphrase (8+ characters) that encrypts it.</li>
         <li><strong>Connect.</strong> Threat Tiger checks that the token can open the repository, then shows the ⟳ button next to ☰.</li>
         <li><strong>Press ⟳ to sync.</strong> After a reload, the first sync asks for your passphrase.</li>
@@ -6342,7 +6359,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.25.1';
+        const APP_VERSION = '1.26.0';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -13537,6 +13554,15 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('btn-git-remove').addEventListener('click', () => this.removeGitSync());
                 document.getElementById('btn-git-branches').addEventListener('click', () => this.listGitBranches());
                 document.getElementById('btn-git-browse').addEventListener('click', () => this.browseGitFiles());
+                // The header wraps on a phone, so the switch menu can open past the screen edge: nudge it back into view.
+                const targets = document.getElementById('git-targets-dropdown'), targetsMenu = document.getElementById('git-targets-menu');
+                targets.addEventListener('shown.bs.dropdown', () => {
+                    targetsMenu.style.translate = '';
+                    const r = targetsMenu.getBoundingClientRect(), edge = 8;
+                    const dx = r.left < edge ? edge - r.left : (r.right > window.innerWidth - edge ? window.innerWidth - edge - r.right : 0);
+                    if (dx) targetsMenu.style.translate = `${dx}px 0`;
+                });
+                targets.addEventListener('hidden.bs.dropdown', () => { targetsMenu.style.translate = ''; });
                 const provider = document.getElementById('git-provider'), host = document.getElementById('git-host');
                 provider.addEventListener('change', () => {
                     const defaults = Object.values(GIT_PROVIDERS).map(p => p.host);

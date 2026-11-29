@@ -212,3 +212,20 @@ test('many compressed chunks share one unpacking budget (no zip bomb)', async ({
   expect(r.ms).toBeLessThan(5000);
   expect(r.format).toBeNull();
 });
+
+test('payloads in imported diagram names never run or inject markup', async ({ page }) => {
+  await openApp(page, { session: demoSession() });
+  const p = '<img src=x onerror="window.__pwned=1"><svg onload="window.__pwned=2">';
+  const td = JSON.parse(JSON.stringify(TD2));
+  td.summary.title = p;
+  td.detail.diagrams[0].title = p;
+  td.detail.diagrams[0].cells.forEach(c => { c.data.name = p; (c.data.threats || []).forEach(t => { t.title = p; t.description = p; t.mitigation = p; }); });
+  await clickControl(page, '#btn-import-diagram');
+  await page.setInputFiles('#diagram-import-file', { name: `${p}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(td)) });
+  await expect(page.locator('#diagram-import-found')).toBeVisible();
+  await page.click('#btn-diagram-import-go');
+  await expect(page.locator('#modal-diagram-import')).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+  expect(await page.locator('img[onerror], svg[onload]').count()).toBe(0);
+});

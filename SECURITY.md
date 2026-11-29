@@ -25,10 +25,22 @@ you pasted (GitHub, GitHub Enterprise or GitLab API; redirects are not followed)
 model. A token typed in that dialog is used for that request only and never stored; without one, the token saved for that
 server in Settings → Sync is used after you enter its passphrase, and only if the file cannot be read without a token.
 
+**Browse a repository** (in the same dialog) lists the repository's branches, files or a GitHub user's public repositories and reads
+up to 25 JSON files to find models, only when you press *Browse* and only from the server you entered. The same token rules apply.
+
+## Import a diagram
+
+**☰ → Import diagram…** reads the file in the browser; nothing is sent. Files are untrusted: XML goes through `DOMParser`
+(a DOCTYPE is dropped first, no external entities), labels are reduced to plain text, PNG text chunks are only unpacked for
+the keywords a diagram uses, all unpacking for one file shares a 20 MB budget, and shapes, connections and cells are capped.
+The result is validated by `normalizeSession` like any imported model. *Copy prompt* only copies text to the clipboard.
+
 ## Git sync (GitHub / GitLab)
 
 Git sync is off until you set it up under **☰ → Settings…**. Then, and only when you press the sync button,
-the model is sent to and loaded from the server you entered (GitHub, GitLab, or a self-hosted instance).
+the model is sent to and loaded from the server you entered (GitHub, GitLab, or a self-hosted instance). The branch list and
+file browser in Settings → Sync and the switch menu next to the sync button contact that server only when you press them;
+switching only loads models you connected or synced before (the list is kept in this browser, `git_sync_targets`).
 
 - The access token is stored in this browser's localStorage **encrypted** with AES-GCM; the key is derived
   from your passphrase with PBKDF2-SHA-256 (310,000 iterations) and bound to the server address. The

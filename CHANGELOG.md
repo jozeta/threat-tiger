@@ -5,6 +5,16 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.26.0
+
+### Added
+
+*   **Import a diagram** (☰ → *Import diagram (Threat Dragon, draw.io, image)…*): reads **Threat Dragon** models (v1 and v2, with their threats, one page per diagram), **draw.io / diagrams.net** files and **Excalidraw** files, and PNG or SVG pictures exported from draw.io or Excalidraw with the diagram embedded (their default). Positions are kept; shapes become processes, data stores (cylinders, or a label such as "database") and external entities (actors, or a label such as "user"), containers and dashed areas become trust zones, edges become data flows. The import replaces the model (History first) and is validated like any JSON import. Everything is read in the browser.
+*   **A plain picture** (screenshot, photo, whiteboard) gets a **Copy prompt** button: paste the prompt and the picture into any AI chat, paste its Mermaid answer back, and *Open in Mermaid import* builds it. Threat Tiger itself sends nothing.
+*   **Git: branch list and file browser** in Settings → Sync: list the repository's branches, and browse its folders and JSON files to pick where the model is saved (a folder gets `threat-model.json`).
+*   **Git: browse a repository** in *Import threat model from git*: enter `owner/repository`, a GitHub user or organisation (pick one of their public repositories), or a GitLab project address; the Threat Tiger models in it are listed by title and open with a click.
+*   **Git: several models**: every model you connect or sync is remembered in this browser, and a menu next to the sync button switches between them (the open model goes to History; unsynced changes are asked about first).
+
 ## 1.25.1
 
 ### Fixed
