@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-wJVd3uCpu4fIvfS3eiUkjPkWJyKUJVsFar3w70+kD6Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -4707,10 +4707,10 @@
                     <hr class="my-3">
                     <label class="form-label small fw-semibold mb-1" for="git-import-repo">Or browse a repository</label>
                     <div class="input-group input-group-sm">
-                        <input type="text" class="form-control form-control-sm shadow-none" id="git-import-repo" spellcheck="false" aria-describedby="git-import-repo-help" placeholder="owner/repository, a GitHub user, or a GitLab project link">
+                        <input type="text" class="form-control form-control-sm shadow-none" id="git-import-repo" spellcheck="false" aria-describedby="git-import-repo-help" placeholder="owner/repository, a GitHub user, or a GitLab / GitHub Enterprise address">
                         <button type="button" class="btn btn-outline-primary" id="btn-git-import-browse"><i class="bi bi-search me-1" aria-hidden="true"></i>Browse</button>
                     </div>
-                    <div class="form-text extra-small" id="git-import-repo-help">GitHub: <code>owner/repository</code>, or a user or organisation name to choose one of their public repositories. GitLab (also self-hosted): the project's address, e.g. <code>https://gitlab.example.com/group/project</code>. The Threat Tiger models in it are listed; the token above is used for private ones.</div>
+                    <div class="form-text extra-small" id="git-import-repo-help">GitHub: <code>owner/repository</code>, or a user or organisation name to choose one of their public repositories. GitLab (also self-hosted) or GitHub Enterprise: the project's address, e.g. <code>https://gitlab.example.com/group/project</code>. The Threat Tiger models in it are listed; the token above is used for private ones.</div>
                     <div class="small text-muted mt-2" id="git-import-status" aria-live="polite"></div>
                     <div class="list-group small mt-1 git-browse-list" id="git-import-list"></div>
                     <div class="alert alert-danger small py-2 px-2 mt-3 mb-0 d-none" id="git-import-error" role="alert"></div>
@@ -8573,6 +8573,18 @@ Orders DB,down,datastore,App,,,</pre></div>
         }
         const diagramUtf8 = (bytes) => new TextDecoder('utf-8').decode(bytes);
         const latin1Bytes = (s) => Uint8Array.from(s, c => c.charCodeAt(0) & 0xff);
+        /** Bytes → a byte string (one char per byte), in slices: spreading a large chunk into fromCharCode overflows the stack. */
+        function bytesToLatin1(bytes) {
+            let out = '';
+            for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+            return out;
+        }
+        /** XML for DOMParser: every DOCTYPE is dropped (diagrams never need one), and entity declarations left over are refused. */
+        function diagramSafeXml(text) {
+            const t = text.replace(/<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/gi, '');
+            if (/<!(DOCTYPE|ENTITY)/i.test(t)) throw new Error('The file declares XML entities, which diagrams never need, so it was not opened.');
+            return t;
+        }
 
         /** The text chunks of a PNG: Map(keyword → text). zTXt is inflated; iTXt is read when not compressed. */
         const DIAGRAM_PNG_KEYS = new Set(['mxfile', 'mxGraphModel', 'application/vnd.excalidraw+json']);
@@ -8592,7 +8604,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const key = String.fromCharCode(...data.subarray(0, nul));
                 if (!DIAGRAM_PNG_KEYS.has(key)) continue;   // only the chunks a diagram lives in are unpacked
                 try {
-                    if (type === 'tEXt') out.set(key, String.fromCharCode(...data.subarray(nul + 1)));
+                    if (type === 'tEXt') out.set(key, bytesToLatin1(data.subarray(nul + 1)));
                     else if (type === 'zTXt') out.set(key, diagramUtf8(await diagramInflate(data.subarray(nul + 2), 'deflate', budget)));
                     else {
                         const compressed = data[nul + 1] === 1;
@@ -8619,7 +8631,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
         // ── draw.io ──
         async function drawioModels(xmlText, budget) {
-            const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+            const doc = new DOMParser().parseFromString(diagramSafeXml(xmlText), 'text/xml');
             if (doc.querySelector('parsererror')) throw new Error('The draw.io file is not valid XML.');
             if (doc.documentElement.nodeName === 'mxGraphModel') return [{ name: '', model: doc.documentElement }];
             const out = [];
@@ -8629,7 +8641,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!model && packed) {
                     const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
                     let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
-                    const inner = new DOMParser().parseFromString(xml, 'text/xml');
+                    const inner = new DOMParser().parseFromString(diagramSafeXml(xml), 'text/xml');
                     if (!inner.querySelector('parsererror')) model = inner.documentElement;
                 }
                 if (model && model.nodeName === 'mxGraphModel') out.push({ name: diagramText(d.getAttribute('name')), model });
@@ -8682,7 +8694,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let dropped = 0;
                 cells.filter(c => c.edge).forEach(c => {
                     if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const s = ids.get(c.source), t = ids.get(c.target);
+                    const comp = (id) => { const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
+                    const s = comp(ids.get(c.source)), t = comp(ids.get(c.target));
                     if (!s || !t || s === t) { dropped++; return; }
                     model.flows.push({ id: `dio-f-${pi}-${model.flows.length}`, sourceId: s, targetId: t, name: diagramText(c.value) || edgeLabels.get(c.id) || '', secProps: {} });
                 });
@@ -8733,7 +8746,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             return isPlainObject(obj) && isPlainObject(obj.detail) && Array.isArray(obj.detail.diagrams) && isPlainObject(obj.summary);
         }
         function convertThreatDragon(td) {
-            const model = { projectTitle: diagramText(td.summary.title) || 'Imported Threat Dragon model', scopeDefinition: diagramText(td.summary.description) || 'Not Defined', participants: diagramText(td.summary.owner),
+            const long = (v, n = 5000) => toText(v).trim().slice(0, n);   // scope and descriptions keep their paragraphs
+            const model = { projectTitle: diagramText(td.summary.title) || 'Imported Threat Dragon model', scopeDefinition: long(td.summary.description) || 'Not Defined', participants: long(td.summary.owner, 300),
                 elements: [], flows: [], threats: [], pages: [] };
             const warnings = [];
             let th = 0;
@@ -8743,7 +8757,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const status = toText(t.status).toLowerCase();
                 const level = TD_LEVEL[toText(t.severity).toLowerCase()] || '3';
                 const mit = toText(t.mitigation).trim();
-                model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: diagramText(t.title) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
+                model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: toText(t.title).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
                     status: status === 'mitigated' ? 'Mitigated / Resolved' : 'Open / Unmitigated', likelihood: level, impact: level,
                     desc: [toText(t.description).trim(), cat ? '' : (type ? `Threat Dragon type: ${type}.` : ''), status === 'notapplicable' || status === 'not applicable' ? 'Marked not applicable in Threat Dragon.' : ''].filter(Boolean).join('\n\n').slice(0, 5000),
                     mitigationExplanation: mit.slice(0, 5000) });
@@ -8779,18 +8793,18 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (k === 'text') { if (name) model.elements.push({ id, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, p.w), height: Math.max(30, p.h), pageId }); return; }
                     const type = k === 'zone' ? 'boundary' : k;
                     ids.set(toText(c.id), id);
-                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), desc: diagramText(c.data && c.data.description), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps: {} });
+                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), notes: long(c.data && c.data.description), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps: {} });
                     if (type !== 'boundary') addThreats((c.data && c.data.threats) || c.threats, id);
                 });
                 let dropped = 0;
                 cells.filter(c => kindOf(c) === 'flow').forEach(c => {
                     if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const end = (e) => ids.get(toText(e && (e.cell || e.id)));
+                    const end = (e) => { const id = ids.get(toText(e && (e.cell || e.id))); const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
                     const s = end(c.source), t = end(c.target);
                     if (!s || !t || s === t) { dropped++; return; }
                     const id = `td-f-${pi}-${model.flows.length}`;
                     const label = nameOf(c) || diagramText(Array.isArray(c.labels) && c.labels[0] && (c.labels[0].attrs && c.labels[0].attrs.text ? c.labels[0].attrs.text.text : c.labels[0].text));
-                    model.flows.push({ id, sourceId: s, targetId: t, name: label, isBidirectional: !!(c.data && c.data.isBidirectional === true), secProps: {} });
+                    model.flows.push({ id, sourceId: s, targetId: t, name: label, notes: long(c.data && c.data.description), isBidirectional: !!(c.data && c.data.isBidirectional === true), secProps: {} });
                     addThreats((c.data && c.data.threats) || c.threats, id);
                 });
                 if (dropped) warnings.push(`Left out ${dropped} data flow(s) not attached to two components on "${diagramText(d.title)}".`);
@@ -8807,16 +8821,15 @@ Orders DB,down,datastore,App,,,</pre></div>
             const lower = toText(name).toLowerCase(), head = diagramUtf8(bytes.subarray(0, 512)).trimStart(), budget = diagramBudget();
             let found = null;   // { format, convert: async () => { model, warnings } }
             const fromText = async (text) => {
-                // A DOCTYPE (and any entity it defines) is dropped before parsing: diagrams never need one.
-                text = text.replace(/^\s*(<\?xml[^>]*\?>\s*)?<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/i, '$1');
-                const t = text.trimStart();
-                if (t.startsWith('<mxfile') || t.startsWith('<mxGraphModel') || (t.startsWith('<?xml') && /<mxfile|<mxGraphModel/.test(t.slice(0, 2000)))) {
+                const t = text.trimStart().replace(/^(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>\s*)?/i, '');   // for detection only
+                if (t.startsWith('<mxfile') || t.startsWith('<mxGraphModel')) {
                     return { format: 'draw.io', convert: async () => convertDrawioModels(await drawioModels(text, budget)) };
                 }
                 if (t.startsWith('{')) {
                     let obj; try { obj = JSON.parse(text); } catch { return null; }
                     if (isThreatDragon(obj)) return { format: 'Threat Dragon', convert: async () => convertThreatDragon(obj) };
                     if (isPlainObject(obj) && (obj.type === 'excalidraw' || typeof obj.encoded === 'string')) return { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text, budget)) };
+                    if (looksLikeModel(obj)) return { model: false, reason: 'This is a Threat Tiger model, not a diagram from another tool: open it with ☰ → Import JSON.' };
                 }
                 return null;
             };
@@ -8828,15 +8841,23 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!found && ex) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(ex, budget)) };
             } else if (lower.endsWith('.svg') || /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg/i.test(head)) {
                 const text = diagramUtf8(bytes);
-                const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+                const svg = new DOMParser().parseFromString(diagramSafeXml(text), 'image/svg+xml').documentElement;
                 const content = svg && svg.getAttribute && svg.getAttribute('content');
                 if (content) found = await fromText(content);
                 const payload = /<!-- payload-start -->\s*([A-Za-z0-9+/=\s]+?)\s*<!-- payload-end -->/.exec(text);
-                if (!found && payload) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(diagramUtf8(Uint8Array.from(atob(payload[1].replace(/\s+/g, '')), c => c.charCodeAt(0))), budget)) };
+                if (!found && payload) {
+                    // Excalidraw writes a byte string (btoa): the compressed "encoded" part must stay one char per byte.
+                    // An old, uncompressed payload is plain UTF-8 JSON.
+                    const bin = atob(payload[1].replace(/\s+/g, ''));
+                    let text = bin;
+                    try { const o = JSON.parse(bin); if (!(isPlainObject(o) && typeof o.encoded === 'string')) text = diagramUtf8(latin1Bytes(bin)); } catch { text = diagramUtf8(latin1Bytes(bin)); }
+                    found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text, budget)) };
+                }
             } else if (head.startsWith('<') || head.startsWith('{')) {
                 found = await fromText(diagramUtf8(bytes));
             }
-            if (!found) return { format: null, reason: 'No diagram data was found in this file.' };
+            if (found && found.model === false) return { format: null, reason: found.reason, notDiagram: true };
+            if (!found) return { format: null, reason: 'No diagram data this app can read was found in this file (Threat Dragon, draw.io or Excalidraw).' };
             const { model, warnings } = await found.convert();
             const comps = model.elements.filter(e => !['boundary', 'boundary_line', 'textbox'].includes(e.type)).length;
             const counts = { components: comps, zones: model.elements.filter(e => e.type === 'boundary' || e.type === 'boundary_line').length, flows: model.flows.length, threats: model.threats.length, pages: (model.pages || []).length || 1 };
@@ -8929,6 +8950,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (r.status === 404) throw new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the repository is private.`, 'auth');
                     if (!r.ok || !isPlainObject(r.data) || !Array.isArray(r.data.tree)) throw gitHttpError(r, 'list the files');
                     take(r.data.tree);
+                    if (r.data.truncated) out.truncated = true;   // GitHub stops at about 100,000 entries
                 } else {
                     for (let page = 1; page <= 10; page++) {
                         const r = await gitFetch(cfg, token, `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}/repository/tree?ref=${encodeURIComponent(cfg.branch)}&recursive=true&per_page=100&page=${page}`);
@@ -8938,7 +8960,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                         if (r.data.length < 100) break;
                     }
                 }
-                return out.filter(x => x.path && x.path.length <= 200);
+                const list = out.filter(x => x.path && x.path.length <= 200);
+                list.truncated = !!out.truncated || out.length >= 5000;
+                return list;
             },
             /** A GitHub user's or organisation's public repositories: [{ repo, branch, description }]. */
             async userRepos(cfg, user, token) {
@@ -13554,6 +13578,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('btn-git-remove').addEventListener('click', () => this.removeGitSync());
                 document.getElementById('btn-git-branches').addEventListener('click', () => this.listGitBranches());
                 document.getElementById('btn-git-browse').addEventListener('click', () => this.browseGitFiles());
+                ['git-provider', 'git-host', 'git-repo'].forEach(id => document.getElementById(id).addEventListener('input', () => this.clearGitBrowse()));
+                document.getElementById('git-branch').addEventListener('change', () => { const box = document.getElementById('git-browse-list'); box.replaceChildren(); box.classList.add('d-none'); });
+                document.getElementById('modal-settings').addEventListener('hidden.bs.modal', () => this.clearGitBrowse());
                 // The header wraps on a phone, so the switch menu can open past the screen edge: nudge it back into view.
                 const targets = document.getElementById('git-targets-dropdown'), targetsMenu = document.getElementById('git-targets-menu');
                 targets.addEventListener('shown.bs.dropdown', () => {
@@ -21790,6 +21817,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const typed = (document.getElementById(typedId) || { value: '' }).value.trim();
                 return typed || this.gitTokens.get(gitServerKey(cfg)) || null;
             }
+            /** Forgets the branch list and file list (they belong to the repository that was typed when they were made). */
+            clearGitBrowse() {
+                const box = document.getElementById('git-browse-list');
+                box.replaceChildren(); box.classList.add('d-none');
+                document.getElementById('git-branch-list').replaceChildren();
+                this.gitBrowseStatus('');
+            }
             gitBrowseStatus(text, variant = 'muted') {
                 const el = document.getElementById('git-browse-status');
                 el.textContent = text; el.className = `small text-${variant}`;
@@ -21833,7 +21867,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         ...folders.map(f => item(`${f}/`, `Folder ${f}: save as ${f}/threat-model.json`, () => setPath(`${f}/threat-model.json`), 'bi-folder')),
                         ...files.map(f => item(f, f, () => setPath(f), 'bi-filetype-json')));
                     box.classList.remove('d-none');
-                    this.gitBrowseStatus(`Branch ${cfg.branch}: ${folders.length} folder${folders.length === 1 ? '' : 's'}, ${files.length} JSON file${files.length === 1 ? '' : 's'}. Pick a file to sync to it, or a folder to put threat-model.json in it.`);
+                    this.gitBrowseStatus(`Branch ${cfg.branch}: ${folders.length} folder${folders.length === 1 ? '' : 's'}, ${files.length} JSON file${files.length === 1 ? '' : 's'}${tree.truncated ? ' (the repository is too large to list completely; type the path if it is missing)' : ''}. Pick a file to sync to it, or a folder to put threat-model.json in it.`);
                 } catch (err) {
                     box.classList.add('d-none');
                     this.gitBrowseStatus(err instanceof GitSyncError ? err.message : `Could not list the files: ${err.message}`, 'danger');
@@ -21857,7 +21891,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                         let u; try { u = new URL(input); } catch { say('That address is not valid.', 'danger'); return; }
                         const segs = u.pathname.split('/').filter(Boolean), dash = segs.indexOf('-');
                         const repoSegs = dash >= 0 ? segs.slice(0, dash) : segs;
-                        target = u.host === 'github.com' ? { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/') } : { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/') };
+                        if (u.host === 'github.com') target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/') };
+                        else if (dash >= 0 || /(^|\.)gitlab\./i.test(u.host)) target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/') };
+                        else target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), orEnterprise: { provider: 'github', host: `${u.origin}/api/v3`, repo: repoSegs.slice(0, 2).join('/') } };   // asked below
                     } else if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: input };
                     else if (/^[A-Za-z0-9-]{1,39}$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: input };
                     else { say('Enter owner/repository, a GitHub user, or a project address.', 'danger'); return; }
@@ -21883,7 +21919,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                         return;
                     }
                     say(`Looking for threat models in ${base.repo}…`);
-                    const branch = target.branch || await GitRemote.defaultBranch(base, token);
+                    let branch = target.branch;
+                    if (!branch) {
+                        try { branch = await GitRemote.defaultBranch(base, token); }
+                        catch (err) {
+                            // A self-hosted server that is not GitLab may be GitHub Enterprise: try its API on the same host.
+                            if (!target.orEnterprise || (err instanceof GitSyncError && err.kind === 'ratelimit')) throw err;
+                            this.gitImportBusy = false;
+                            return this.browseGitRepository(target.orEnterprise);
+                        }
+                    }
                     const cfgFor = (path) => normalizeGitSync({ ...base, branch, path });
                     const tree = await GitRemote.tree({ ...base, branch }, token);
                     const rank = (p) => (/\.threat-tiger\.json$/i.test(p) ? 0 : /(^|\/)threat[-_ ]?model[^/]*\.json$/i.test(p) ? 1 : /threat|model/i.test(p) ? 2 : 3);
@@ -21899,7 +21944,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                             const { session } = normalizeSession(o);
                             found.push({ path, title: toText(session.projectTitle).trim() || path, counts: `${session.elements.length} shapes, ${session.threats.length} threats` });
                             list.appendChild(btn(found[found.length - 1].title, `${path}: ${found[found.length - 1].counts}`, () => this.importFromGit(cfgFor(path))));
-                        } catch (err) { if (err instanceof GitSyncError && err.kind === 'ratelimit') throw err; /* not a model */ }
+                        } catch (err) { if (err instanceof GitSyncError && ['ratelimit', 'auth', 'network'].includes(err.kind)) throw err; /* not a model */ }
                     }
                     const more = json.length > GIT_MODEL_CHECKS ? ` Only the first ${GIT_MODEL_CHECKS} of ${json.length} JSON files were checked; paste a file's link above for any other.` : '';
                     say(found.length ? `${found.length} threat model${found.length === 1 ? '' : 's'} in ${base.repo} (${branch}). Click one to open it.${more}` : `No Threat Tiger models found in ${base.repo} (${branch}).${more}`, found.length ? 'muted' : 'warning');
@@ -22031,7 +22076,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const modalEl = document.getElementById('modal-diagram-import');
                 const $ = (id) => document.getElementById(id);
                 const fileInput = $('diagram-import-file'), drop = $('diagram-import-drop'), go = $('btn-diagram-import-go');
-                let found = null;
+                let found = null, readSeq = 0;
                 const reset = () => {
                     found = null; go.disabled = true;
                     ['diagram-import-found', 'diagram-import-none', 'diagram-import-error'].forEach(id => $(id).classList.add('d-none'));
@@ -22040,12 +22085,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const showError = (m) => { $('diagram-import-error').textContent = m; $('diagram-import-error').classList.remove('d-none'); };
                 const read = async (file) => {
                     reset();
+                    const seq = ++readSeq;   // only the latest file's result counts (a slow earlier one must not take its place)
                     if (!file) return;
                     $('diagram-import-filename').textContent = file.name;
                     if (file.size > DIAGRAM_LIMITS.bytes) { showError('That file is larger than 15 MB.'); return; }
                     let r;
                     try { r = await diagramFileToModel(file.name, new Uint8Array(await file.arrayBuffer())); }
-                    catch (err) { showError(`The file could not be read: ${err.message}`); return; }
+                    catch (err) { if (seq === readSeq) showError(`The file could not be read: ${err.message}`); return; }
+                    if (seq !== readSeq) return;
+                    const picture = /^image\//.test(file.type) || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+                    if (!r.format && (r.notDiagram || !picture)) { showError(r.reason); return; }   // not a picture: say what it is instead of offering the AI prompt
                     if (!r.format) { $('diagram-import-none').classList.remove('d-none'); return; }
                     if (!r.model) { showError(r.reason); return; }
                     found = { ...r, name: file.name };

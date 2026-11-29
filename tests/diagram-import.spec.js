@@ -121,7 +121,7 @@ test('draw.io PNG and SVG exports with the diagram embedded', async ({ page }) =
 
 test('Excalidraw file, PNG and SVG: shapes with their text, arrows bound to shapes, frames as zones', async ({ page }) => {
   await openApp(page);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg"><!-- svg-source:excalidraw --><metadata><!-- payload-type:application/vnd.excalidraw+json --><!-- payload-version:2 --><!-- payload-start -->${Buffer.from(excalidrawPayload(EXCALIDRAW)).toString('base64')}<!-- payload-end --></metadata><rect/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"><!-- svg-source:excalidraw --><metadata><!-- payload-type:application/vnd.excalidraw+json --><!-- payload-version:2 --><!-- payload-start -->${Buffer.from(excalidrawPayload(EXCALIDRAW), 'latin1').toString('base64')}<!-- payload-end --></metadata><rect/></svg>`;
   const files = [['scene.excalidraw', Buffer.from(JSON.stringify(EXCALIDRAW))], ['scene.png', pngWith([['application/vnd.excalidraw+json', excalidrawPayload(EXCALIDRAW)]])], ['scene.svg', Buffer.from(svg)]];
   for (const [name, buf] of files) {
     const r = await convert(page, name, buf);
@@ -228,4 +228,54 @@ test('payloads in imported diagram names never run or inject markup', async ({ p
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   expect(await page.locator('img[onerror], svg[onload]').count()).toBe(0);
+});
+
+test('review: a large draw.io PNG chunk, Threat Dragon notes and long scope, and files that are not pictures', async ({ page }) => {
+  await openApp(page);
+  // ~300 KB tEXt chunk
+  let cells = '';
+  for (let i = 0; i < 1500; i++) cells += `<mxCell id="v${i}" value="Service number ${i} with a fairly long label" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="${(i % 40) * 200}" y="${Math.floor(i / 40) * 120}" width="160" height="80" as="geometry"/></mxCell>`;
+  const big = `<mxfile><diagram name="Big"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`;
+  const png = pngWith([['mxfile', encodeURIComponent(big)]]);
+  expect(png.length).toBeGreaterThan(250000);
+  const r = await convert(page, 'big.drawio.png', png);
+  expect(r.format).toBe('draw.io');
+  expect(r.counts.components).toBe(1500);
+  // Threat Dragon: descriptions go to notes, the scope keeps its paragraphs
+  const td = JSON.parse(JSON.stringify(TD2));
+  td.summary.description = 'Para one.\n\n' + 'x'.repeat(1500);
+  td.detail.diagrams[0].cells[0].data.description = 'Handles card payments, PCI scope';
+  td.detail.diagrams[0].cells[2].data.description = 'TLS 1.3';
+  const n = await page.evaluate(async (t) => {
+    const out = await diagramFileToModel('td.json', new TextEncoder().encode(t));
+    const s = normalizeSession(out.model).session;
+    return { scope: s.scopeDefinition, notes: s.elements.find(e => e.name === 'API').notes, flowNotes: s.flows[0].notes };
+  }, JSON.stringify(td));
+  expect(n.scope.length).toBeGreaterThan(1500);
+  expect(n.scope).toContain('\n\n');
+  expect(n.notes).toBe('Handles card payments, PCI scope');
+  expect(n.flowNotes).toBe('TLS 1.3');
+  // A Threat Tiger model is pointed to Import JSON; an unknown text file says why, neither offers the AI prompt
+  const own = await convert(page, 'mine.json', Buffer.from(JSON.stringify({ appVersion: '1.25.0', projectTitle: 'x', elements: [], flows: [], threats: [] })));
+  expect(own.format).toBeNull();
+  expect(own.reason).toContain('Import JSON');
+  await page.evaluate(() => app.state.elements.length);
+  await clickControl(page, '#btn-import-diagram');
+  await page.setInputFiles('#diagram-import-file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await expect(page.locator('#diagram-import-error')).toBeVisible();
+  await expect(page.locator('#diagram-import-none')).toBeHidden();
+});
+
+test('review: only the latest chosen file counts in the Import diagram dialog', async ({ page }) => {
+  await openApp(page, { session: demoSession() });
+  await page.evaluate(() => {
+    const real = window.diagramFileToModel;
+    window.diagramFileToModel = async (name, bytes) => { if (name === 'slow.json') await new Promise(r => setTimeout(r, 800)); return real(name, bytes); };
+  });
+  await clickControl(page, '#btn-import-diagram');
+  await page.setInputFiles('#diagram-import-file', { name: 'slow.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(TD1)) });
+  await page.setInputFiles('#diagram-import-file', { name: 'fast.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(TD2)) });
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#diagram-import-filename')).toHaveText('fast.json');
+  await expect(page.locator('#diagram-import-found')).toContainText('3 threats');
 });

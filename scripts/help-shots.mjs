@@ -233,6 +233,7 @@ const SHOTS = {
     const page = await newPage(browser, { width: 1280, height: 1100 });
     await openApp(page, { model: demo(), profiles: null });
     await menu(page, '#btn-settings'); await modalShown(page, 'modal-settings');
+    await page.click('#settings-tab-profiles'); await page.waitForTimeout(200);   // Settings has tabs since 1.24.0
     await save(page, 'settings-profiles', '#settings-profiles', { pad: 8, maxHeight: 700 });
   },
   async palette(browser) {
@@ -349,6 +350,7 @@ const SHOTS = {
       await save(page, 'live-test', '#box-props-live-status', { pad: 6, maxHeight: 900 });
     } else console.log('  (skipped live-test: #btn-live-test-check is not in this build)');
     await menu(page, '#btn-settings'); await modalShown(page, 'modal-settings');
+    await page.click('#settings-tab-live'); await page.waitForTimeout(200);
     await save(page, 'live-settings', '#settings-live', { pad: 8, maxHeight: 700 });
   },
   async history(browser) {

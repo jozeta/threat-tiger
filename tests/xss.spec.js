@@ -277,3 +277,56 @@ test('payloads in a status file and in a Test check reply never inject markup (s
   expect(await injectedNodes(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('payloads in git browse results, synced-model titles and imported diagrams never inject markup (1.26.0)', async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const cors = { 'access-control-allow-origin': '*' };
+  const evilModel = JSON.stringify({ appVersion: '1.26.0', projectTitle: INJ[0], elements: [{ id: 'n1', type: 'process', name: INJ[1], x: 0, y: 0 }], flows: [], threats: [] });
+  await page.route('https://api.github.com/**', (route) => {
+    const req = route.request(), p = new URL(req.url()).pathname;
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*' } });
+    if (p === '/users/evil/repos') return route.fulfill({ headers: cors, json: [{ full_name: 'evil/models', default_branch: 'main', description: INJ[2] }] });
+    if (p === '/repos/evil/models') return route.fulfill({ headers: cors, json: { default_branch: 'main' } });
+    if (p === '/repos/evil/models/branches') return route.fulfill({ headers: cors, json: [{ name: INJ[3] }, { name: 'main' }] });
+    if (p.startsWith('/repos/evil/models/git/trees/')) return route.fulfill({ headers: cors, json: { tree: [{ path: 'a.json', type: 'blob' }, { path: `${INJ[1]}`, type: 'tree' }] } });
+    if (p === '/repos/evil/models/contents/a.json') return route.fulfill({ headers: cors, json: { sha: 'a'.repeat(40), encoding: 'base64', content: Buffer.from(evilModel).toString('base64') } });
+    return route.fulfill({ status: 404, headers: cors, json: { message: INJ[0] } });
+  });
+  await openApp(page, { session: demoSession() });
+  // Synced-model menu titles
+  await page.evaluate((inj) => {
+    app.state.gitSync = { provider: 'github', host: 'https://api.github.com', repo: 'evil/models', branch: 'main', path: 'a.json' };
+    localStorage.setItem('git_sync_targets', JSON.stringify([{ cfg: app.state.gitSync, title: inj[0] }, { cfg: { ...app.state.gitSync, path: 'b.json' }, title: inj[1] }]));
+    app.renderGitSyncButton();
+  }, INJ);
+  await page.click('#btn-git-targets');
+  await expect(page.locator('#git-targets-menu')).toContainText(INJ[1]);
+  await page.keyboard.press('Escape');
+  // Repository browser: repository descriptions and model titles
+  await page.evaluate(() => document.getElementById('btn-import-git').click());
+  await page.fill('#git-import-repo', 'evil');
+  await page.click('#btn-git-import-browse');
+  await expect(page.locator('#git-import-list')).toContainText(INJ[2]);
+  await page.locator('#git-import-list button').first().click();
+  await expect(page.locator('#git-import-list')).toContainText(INJ[0]);
+  await page.click('#modal-git-import .btn-close');
+  await expect(page.locator('#modal-git-import')).toBeHidden();
+  // Settings → Sync: branch names and folder names
+  await require('./helpers').openSettingsTab(page, 'sync');
+  await page.fill('#git-repo', 'evil/models');
+  await page.click('#btn-git-branches');
+  await expect(page.locator('#git-browse-status')).toContainText('2 branches');
+  await page.click('#btn-git-browse');
+  await expect(page.locator('#git-browse-list')).toContainText(INJ[1]);
+  await page.evaluate(() => bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-settings')).hide());
+  // An imported Threat Dragon model: page names, component and flow names, notes and threat fields
+  const td = { summary: { title: INJ[0], description: INJ[1], owner: INJ[2] }, detail: { diagrams: [{ title: INJ[3], cells: [
+    { id: 'p', shape: 'process', position: { x: 0, y: 0 }, size: { width: 100, height: 100 }, data: { name: INJ[0], description: INJ[1], threats: [{ title: INJ[2], type: INJ[3], status: INJ[0], severity: INJ[1], description: INJ[2], mitigation: INJ[3] }] } },
+    { id: 's', shape: 'store', position: { x: 300, y: 0 }, size: { width: 100, height: 100 }, data: { name: INJ[1] } },
+    { id: 'f', shape: 'flow', source: { cell: 'p' }, target: { cell: 's' }, data: { name: INJ[2], description: INJ[3] } }] }] } };
+  await page.evaluate(async (text) => { const r = await diagramFileToModel('x.json', new TextEncoder().encode(text)); app.importWorkspaceJsonText(JSON.stringify(r.model), 'x.json'); }, JSON.stringify(td));
+  await page.evaluate(() => { const ids = app.state.elements.map(e => e.id); for (const id of ids) { app.state.selectedElementIds = [id]; app.refreshAppViewVisualWorkspace(); } app.state.selectedElementIds = []; app.state.selectedFlowId = app.state.flows[0].id; app.refreshAppViewVisualWorkspace(); app.renderPageTabs(); });
+  expect(await injectedNodes(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
