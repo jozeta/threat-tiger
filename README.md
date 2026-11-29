@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.25.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.25.1** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,8 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.25.1** fixes 24 bugs from a full bug check: undo with swimlanes, a touch long-press for the right-click menu, groups across pages, git sync keeping images you chose not to load, GitHub *Raw* links, Mermaid comments and `#`, a safer recovery of a saved model that cannot be opened, and faster Insights, live status and placement on big models. See the [changelog](CHANGELOG.md).
 
 **1.25.0** adds the canvas editing basics: a **right-click menu** (also <kbd>Shift</kbd>+<kbd>F10</kbd>), **select all** (<kbd>Ctrl/⌘</kbd>+<kbd>A</kbd>), **duplicate** (<kbd>Ctrl/⌘</kbd>+<kbd>D</kbd>), **groups** (<kbd>Ctrl/⌘</kbd>+<kbd>G</kbd>, saved with the model), **drawing order** (bring to front, send to back, one step forward or back) and **find** (<kbd>Ctrl/⌘</kbd>+<kbd>F</kbd>, across every page).
 

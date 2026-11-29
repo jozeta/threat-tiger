@@ -41,7 +41,7 @@ research_notes/
 *.log
 logs/
 # Node / tests
-node_modules/
+node_modules
 coverage/
 test-results/
 playwright-report/

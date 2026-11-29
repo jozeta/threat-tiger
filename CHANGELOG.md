@@ -5,6 +5,27 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.25.1
+
+### Fixed
+
+*   **Undo with swimlanes:** after a change that makes a lane fit itself around its shapes (duplicate, paste or add a shape in a lane), Ctrl/⌘+Z no longer gets stuck on the same state.
+*   **Duplicating a swimlane** puts the copy below the original instead of on top of it, so the original's shapes stay where they were.
+*   **Touch:** a long press (about half a second) on the canvas or a shape opens the right-click menu, so group, duplicate and drawing order work on iPad and iPhone.
+*   **Groups:** moving a group to another page while one member is on a hidden layer no longer leaves one group on two pages; deleting or ungrouping never leaves a group of one; find and the panel links select the whole group.
+*   **Find** on a shape on a locked layer says why nothing is selected.
+*   **Right-click menu** closes when the canvas is zoomed or scrolled, and shortcuts such as undo do not run while it is open.
+*   **Git sync:** declining external images when a newer version is loaded no longer deletes them from the repository on the next save (they are kept per browser and written back); a used-up GitHub rate limit gets its own message and no longer forgets the unlocked token; a file someone created between reading and saving is reported as a conflict instead of "server answered 422"; the Sync button can no longer stay busy after a load that fails.
+*   **Import from git** understands links from GitHub's *Raw* button (`refs/heads/<branch>/…`, `refs/tags/…`).
+*   **"Load images from other websites?":** Esc, × or a click beside the dialog now cancels the import; only *Import without them* imports.
+*   **Mermaid:** comment lines with a `;` no longer add nodes on import (the export's own footer did), and a `#` in a name is escaped in the export so GitHub/GitLab show it as typed.
+*   **A saved model that cannot be opened** is always kept aside (also when storage is nearly full) and copied to History; the *Download old data* message stays until closed.
+*   **Imported mitigations** with duplicate or unusable ids keep their links: a threat is never re-linked to a different mitigation, and dropped links are reported.
+*   **Imported on/off fields** written as text (`"isDisabled": "false"`) are read as booleans.
+*   **Speed:** Insights no longer slows down with the size of the threat register (one index per evaluation instead of a scan per template); live status no longer redraws the canvas and Settings every few seconds when nothing was checked (keyboard focus in Settings stays put); placing a palette item on a crowded, zoomed-out page is fast; each render indexes threats and flows once.
+*   **Image uploads:** large GIF and SVG files are scaled down like other images, so one upload cannot fill the browser's storage.
+*   Tests: the status-file test no longer assumes the app runs on 127.0.0.1.
+
 ## 1.25.0
 
 ### Added
