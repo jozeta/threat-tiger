@@ -177,17 +177,18 @@ test('9: Esc on "Load images from other websites?" cancels the import and keeps 
   const incoming = demoSession(s => { s.projectTitle = 'INCOMING'; s.elements[0].imageUrl = 'https://img.example.com/a.png'; });
   await page.evaluate((t) => app.importWorkspaceJsonText(t, 'x.json'), JSON.stringify(incoming));
   await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await expect(page.locator('#btn-confirm-delete')).toBeFocused();   // fully open: Bootstrap ignores keys while it fades in
   await page.keyboard.press('Escape');
   await expect(page.locator('#modal-confirm-delete')).toBeHidden();
   expect(await page.evaluate(() => app.state.projectTitle)).toBe(before);
   // The Cancel button ("Import without them") still imports.
   await page.evaluate((t) => app.importWorkspaceJsonText(t, 'x.json'), JSON.stringify(incoming));
-  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
+  await expect(page.locator('#btn-confirm-delete')).toBeFocused();
   await page.click('#btn-confirm-cancel');
   await expect.poll(() => page.evaluate(() => app.state.projectTitle)).toBe('INCOMING');
 });
 
-test('18: a pull that is dismissed or fails leaves the sync button usable', async ({ page }) => {
+test('18: a pull whose import fails after the images dialog leaves the sync button usable', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const files = new Map();
   await fakeGit(page, files);
@@ -196,9 +197,10 @@ test('18: a pull that is dismissed or fails leaves the sync button usable', asyn
   await page.click('#btn-git-sync'); await notSyncing(page);
   const m = JSON.parse(files.get('threat-model.json')); m.elements[0].imageUrl = 'https://img.example.com/logo.png';
   files.set('threat-model.json', JSON.stringify(m, null, 2));
+  await page.evaluate(() => { app.applyImportedSession = () => false; });   // e.g. the new model fails to render
   await page.click('#btn-git-sync');
-  await expect(page.locator('#modal-confirm-delete')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.locator('#btn-confirm-delete')).toBeFocused();
+  await page.click('#btn-confirm-delete');   // "Load images"
   await notSyncing(page);
   expect(await page.evaluate(() => app.gitSyncBusy)).toBe(false);
 });
