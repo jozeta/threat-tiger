@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UwkkP6L3PNM02FQz6xDqBTUSv5o+D6uGE+Arb/dyQ6k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dQr7L3g7B1LX7LfSgDkj/gcN5rnFOFQ7zJrkfyUNzj8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6316,6 +6316,10 @@ Orders DB,down,datastore,App,,,</pre></div>
             return value !== null && typeof value === 'object' && !Array.isArray(value);
         }
         /** Shallow copy that never carries prototype-altering keys from untrusted JSON. */
+        /** On/off fields in an imported model are real booleans: "false" (a string) must not count as on. */
+        function coerceFlags(obj, raw, keys) {
+            keys.forEach(k => { if (k in raw) obj[k] = raw[k] === true || raw[k] === 'true'; });
+        }
         function copyPlain(obj) {
             const out = {};
             Object.keys(obj).forEach(k => { if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') out[k] = obj[k]; });
@@ -8063,6 +8067,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             const id = toText(raw.id).trim();
             if (!id) { ctx.warn(`Skipped a component without an id ("${toText(raw.name) || 'unnamed'}").`); return null; }
             const el = copyPlain(raw);
+            coerceFlags(el, raw, ['isDisabled', 'hideTextAndBox', 'disableIso']);
             el.id = id;
             el.type = toText(raw.type) || 'process';
             if (el.type.startsWith('at_') && !ELEMENT_TYPES.has(el.type)) el.type = 'at_step';   // unknown attack-tree shape
@@ -8158,6 +8163,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             const id = toText(raw.id).trim();
             if (!id) { ctx.warn('Skipped a data flow without an id.'); return null; }
             const f = copyPlain(raw);
+            coerceFlags(f, raw, ['isDisabled', 'isBidirectional', 'isDashed']);
             f.id = id;
             f.name = toText(raw.name);
             f.sourceId = toText(raw.sourceId); f.targetId = toText(raw.targetId);
@@ -11412,7 +11418,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                             if (file) {
                                 const reader = new FileReader();
                                 reader.onload = async (e) => {
-                                    item.imageUrl = await this.downscaleImageDataUrl(e.target.result, 1024);
+                                    const url = await this.downscaleImageDataUrl(e.target.result, 1024);
+                                    if (!url) { this.notify(`"${file.name}" could not be read as an image, so it was not used.`, 'warning'); return; }
+                                    item.imageUrl = url;
                                     document.getElementById('props-input-image-url').value = item.imageUrl;
                                     this.logEvent("CHANGE", `Uploaded local file image data source for component "${item.name}"`);
                                     this.renderSvgDiagramElements(); this.saveSessionToLocalStorage();
@@ -13704,7 +13712,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                             return byUrl.get(k).then(res => this.storeLiveResult(j, res));
                         });
                     } finally { this.live.busy = false; }
-                    this.afterLiveResults();
+                    this.afterLiveResults({ checked: due.length > 0 });
                 })();
                 return this.live.busyPromise;
             }
@@ -13803,8 +13811,13 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             /** Redraws, and logs a change of state (the matched rule) for each shape and flow, once per change. */
-            afterLiveResults() {
+            afterLiveResults({ checked = true } = {}) {
                 const changes = [];
+                // A tick that checked nothing only redraws when a look changed (e.g. a result went stale): a full redraw
+                // every few seconds would close the threat pop-up and move keyboard focus out of Settings → Live status.
+                const looks = this.liveItems().map(it => { const l = this.liveLookFor(it); return `${it.id}:${l ? l.state : '-'}:${l && l.rule ? it.liveStatus.rules.indexOf(l.rule) : ''}`; }).join('|');
+                if (!checked && looks === this.live.lastLooks) return;
+                this.live.lastLooks = looks;
                 this.liveItems().forEach(it => {
                     const look = this.liveLookFor(it);
                     if (!look || look.state === 'pending' || look.state === 'stale') return;
@@ -16025,14 +16038,30 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const d = this.elementDefaults(e.type);
                     return { x: e.x, y: e.y, w: e.width || d.width, h: e.height || d.height };
                 });
-                const free = (x, y) => obstacles.every(o => x + w + gap <= o.x || o.x + o.w + gap <= x || y + h + gap <= o.y || o.y + o.h + gap <= y);
-                if (free(middle.x, middle.y)) return middle;
                 const a = toCanvas(rect.left, rect.top), b = toCanvas(rect.right, rect.bottom);
+                // Only shapes in (or touching) the view matter, looked up through a coarse grid so a crowded,
+                // zoomed-out page stays fast.
+                const CELL = 400, grid = new Map(), cellOf = (v) => Math.floor(v / CELL);
+                obstacles.forEach(o => {
+                    if (o.x > b.x + gap || o.x + o.w < a.x - gap || o.y > b.y + gap || o.y + o.h < a.y - gap) return;
+                    for (let gx = cellOf(o.x - gap); gx <= cellOf(o.x + o.w + gap); gx++) for (let gy = cellOf(o.y - gap); gy <= cellOf(o.y + o.h + gap); gy++) {
+                        const k = `${gx},${gy}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
+                    }
+                });
+                const free = (x, y) => {
+                    for (let gx = cellOf(x); gx <= cellOf(x + w); gx++) for (let gy = cellOf(y); gy <= cellOf(y + h); gy++) {
+                        for (const o of grid.get(`${gx},${gy}`) || []) if (!(x + w + gap <= o.x || o.x + o.w + gap <= x || y + h + gap <= o.y || o.y + o.h + gap <= y)) return false;
+                    }
+                    return true;
+                };
+                if (free(middle.x, middle.y)) return middle;
                 const minX = a.x + gap, minY = a.y + gap, maxX = b.x - w - gap, maxY = b.y - h - gap;
                 if (maxX < minX || maxY < minY) return middle;
-                const step = Math.max(10, this.snapValue(20) || 20), cands = [];
+                // About 100 × 100 candidates at most, whatever the zoom; snapped duplicates are tried once.
+                const step = Math.max(10, this.snapValue(20) || 20, Math.ceil(Math.max(maxX - minX, maxY - minY) / 100)), cands = [], seen = new Set();
                 for (let y = minY; y <= maxY; y += step) for (let x = minX; x <= maxX; x += step) {
-                    const sx = this.snapValue(x), sy = this.snapValue(y);
+                    const sx = this.snapValue(x), sy = this.snapValue(y), k = `${sx},${sy}`;
+                    if (seen.has(k)) continue; seen.add(k);
                     if (sx >= a.x && sy >= a.y && sx + w <= b.x && sy + h <= b.y) cands.push([sx, sy, (sx - middle.x) ** 2 + (sy - middle.y) ** 2]);
                 }
                 cands.sort((p, q) => p[2] - q[2]);
@@ -18169,7 +18198,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const focusKey = active && this.dom.svg.contains(active)
                     ? (active.getAttribute('data-flow-id') ? `[data-flow-id="${CSS.escape(active.getAttribute('data-flow-id'))}"]` : (active.getAttribute('data-id') ? `[data-id="${CSS.escape(active.getAttribute('data-id'))}"]` : null))
                     : null;
-                this.renderSvgDiagramElementsCore();
+                // Threats per shape, built once per render instead of filtering the whole register for every shape.
+                this.renderThreatsByElement = new Map();
+                this.state.threats.forEach(t => { const l = this.renderThreatsByElement.get(t.elementId); if (l) l.push(t); else this.renderThreatsByElement.set(t.elementId, [t]); });
+                try { this.renderSvgDiagramElementsCore(); } finally { this.renderThreatsByElement = null; }
                 this.applyLayerVisibility();
                 this.applyAttackPathHighlight();
                 this.applyPageLinkBadges();
@@ -18197,8 +18229,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                     g.setAttribute('aria-pressed', this.state.selectedElementIds.includes(el.id) ? 'true' : 'false');
                     g.setAttribute('aria-label', `${typeLabel[el.type] || (ATTACK_SHAPE_DEFAULTS[el.type] && ATTACK_SHAPE_DEFAULTS[el.type].label) || (isDiagramShape(el.type) && DIAGRAM_SHAPES[el.type].label) || el.type.replace(/^fc_/, 'Shape ').replace(/_/g, ' ')}: ${el.name || 'unnamed'}${n ? `, ${n} threat${n === 1 ? '' : 's'}` : ''}`);
                 });
+                const flowById = new Map(this.state.flows.map(f => [f.id, f]));
                 this.dom.svg.querySelectorAll('g[data-flow-id]').forEach(g => {
-                    const f = this.state.flows.find(x => x.id === g.getAttribute('data-flow-id'));
+                    const f = flowById.get(g.getAttribute('data-flow-id'));
                     if (!f) return;
                     const a = byId.get(f.sourceId), b = byId.get(f.targetId), n = threatCount.get(f.id) || 0;
                     g.setAttribute('tabindex', '0');
@@ -18988,7 +19021,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         crownBadgeG.appendChild(crownFO); g.appendChild(crownBadgeG);
                     }
 
-                    const assetThreats = this.state.threats.filter(t => t.elementId === node.id);
+                    const assetThreats = this.renderThreatsByElement ? (this.renderThreatsByElement.get(node.id) || []) : this.state.threats.filter(t => t.elementId === node.id);
                     if (assetThreats.length > 0) {
                         const bugG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                         bugG.setAttribute('transform', `translate(${nodeDisplay(node) === 'badge' ? (w + nodeBadgeDiameter(w, h)) / 2 : w}, 0)`);   // a badge: at the circle
@@ -22381,7 +22414,11 @@ Orders DB,down,datastore,App,,,</pre></div>
             /** Shrinks uploaded images so they fit in browser storage (BUG-006). */
             downscaleImageDataUrl(dataUrl, maxSide) {
                 return new Promise((resolve) => {
-                    if (!/^data:image\/(png|jpe?g|webp|bmp)/i.test(dataUrl)) { resolve(sanitizeImageUrl(dataUrl)); return; }
+                    // GIFs keep their first frame; a small SVG stays a vector, a big one is drawn to a bitmap like the rest,
+                    // so no upload can fill the browser's storage on its own.
+                    const svg = /^data:image\/svg\+xml/i.test(dataUrl);
+                    if (svg && dataUrl.length < 400000) { resolve(sanitizeImageUrl(dataUrl)); return; }
+                    if (!svg && !/^data:image\/(png|jpe?g|webp|bmp|gif)/i.test(dataUrl)) { resolve(sanitizeImageUrl(dataUrl)); return; }
                     const img = new Image();
                     img.onload = () => {
                         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));

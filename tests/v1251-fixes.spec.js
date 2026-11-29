@@ -309,3 +309,73 @@ test('11: renumbered mitigation ids on import keep the right links and never re-
   expect(r.raw).toBe(false);
   expect(r.warned).toBe(true);
 });
+
+test('12: live status does not redraw the canvas on ticks that check nothing', async ({ page }) => {
+  await openApp(page, { session: demoSession() });
+  await page.evaluate(() => {
+    app.setLiveStatus(true, { refresh: false });
+    window.__r = 0; const o = app.renderSvgDiagramElements.bind(app); app.renderSvgDiagramElements = function () { window.__r++; return o(); };
+  });
+  await page.waitForTimeout(12000);   // two or more ticks with nothing due
+  expect(await page.evaluate(() => window.__r)).toBeLessThanOrEqual(1);
+});
+
+test('13: placing a palette item on a crowded, zoomed-out page stays fast', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await openApp(page, { session: { projectTitle: 'crowd', activeUser: 'Tester', elements: [], flows: [], threats: [] } });
+  const r = await page.evaluate(() => {
+    app.zoomScale = 0.15; app.panX = 0; app.panY = 0; app.applySvgViewportTransformations();
+    const rect = app.dom.svg.getBoundingClientRect();
+    const a = app.convertClientScreenCoordinatesToCanvasSpace(rect.left, rect.top), b = app.convertClientScreenCoordinatesToCanvasSpace(rect.right, rect.bottom);
+    let i = 0;   // fill the whole view, so there is no free spot and every candidate is tried
+    for (let y = a.y; y < b.y; y += 80) for (let x = a.x; x < b.x; x += 140) app.state.elements.push({ id: `n${i}`, type: 'process', name: `N${i++}`, x, y, width: 120, height: 60, secProps: {} });
+    const t = performance.now(); app.freeSpotInView('process', 240, 80); return { ms: performance.now() - t, n: i };
+  });
+  expect(r.n).toBeGreaterThan(2000);
+  expect(r.ms).toBeLessThan(150);
+});
+
+test('14: large GIF and SVG uploads are scaled down like other images', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 3000;
+    const g = c.getContext('2d'); for (let i = 0; i < 3000; i += 3) { g.fillStyle = `hsl(${i % 360},80%,50%)`; g.fillRect(i, 0, 3, 3000); }
+    const png = c.toDataURL('image/png');
+    const gif = 'data:image/gif' + png.slice('data:image/png'.length);   // decodes as an image; only the label matters here
+    let rects = ''; for (let i = 0; i < 9000; i++) rects += `<rect x="${i % 300}" y="${Math.floor(i / 300)}" width="1" height="1" fill="#${(i * 2654435761 % 0xffffff).toString(16).padStart(6, '0')}"/>`;
+    const svg = 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="30">${rects.repeat(2)}</svg>`);
+    const small = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+    const [g2, s2, sm] = await Promise.all([app.downscaleImageDataUrl(gif, 1024), app.downscaleImageDataUrl(svg, 1024), app.downscaleImageDataUrl(small, 1024)]);
+    return { gifIn: gif.length, gifOut: g2.length, svgIn: svg.length, svgOut: s2.length, svgType: s2.slice(0, 15), smallKept: sm === small };
+  });
+  expect(r.gifOut).toBeGreaterThan(0);
+  expect(r.gifOut).toBeLessThan(r.gifIn);
+  expect(r.svgIn).toBeGreaterThan(400000);
+  expect(r.svgType).not.toBe('data:image/svg+');
+  expect(r.smallKept).toBe(true);
+});
+
+test('22: on/off fields given as strings in an imported model are read as booleans', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(() => {
+    const s = normalizeSession({ projectTitle: 'b', elements: [{ id: 'a', type: 'process', name: 'A', x: 0, y: 0, isDisabled: 'false', hideTextAndBox: 'true' }, { id: 'b', type: 'process', name: 'B', x: 300, y: 0, isDisabled: 1 }],
+      flows: [{ id: 'f', sourceId: 'a', targetId: 'b', name: 'x', isDisabled: 'false', isBidirectional: 'yes' }], threats: [] }).session;
+    return [s.elements[0].isDisabled, s.elements[0].hideTextAndBox, s.elements[1].isDisabled, s.flows[0].isDisabled, s.flows[0].isBidirectional];
+  });
+  expect(r).toEqual([false, true, false, false, false]);
+});
+
+test('21: rendering a large model does not filter the register per shape', async ({ page }) => {
+  const elements = [], threats = [];
+  for (let i = 0; i < 400; i++) elements.push({ id: `n${i}`, type: 'process', name: `N${i}`, x: (i % 20) * 260, y: Math.floor(i / 20) * 140, width: 200, height: 80, secProps: {} });
+  for (let i = 0; i < 4000; i++) threats.push({ id: `TH-${i}`, title: `T${i}`, category: 'Spoofing', elementId: `n${i % 400}`, status: 'Open / Unmitigated', likelihood: '3', impact: '3' });
+  await openApp(page, { session: { projectTitle: 'r', activeUser: 'Tester', elements, flows: [], threats } });
+  const r = await page.evaluate(() => {
+    let calls = 0; const orig = app.state.threats.filter;
+    app.state.threats.filter = function (...a) { calls++; return orig.apply(this, a); };
+    app.renderSvgDiagramElements();
+    delete app.state.threats.filter;
+    return { calls, badges: document.querySelectorAll('#canvas-svg .threat-bug, [data-threat-badge]').length };
+  });
+  expect(r.calls).toBeLessThan(50);
+});

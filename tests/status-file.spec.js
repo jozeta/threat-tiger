@@ -177,7 +177,7 @@ test('source addresses: https, same-origin paths and same-origin URLs only; rela
   expect(r.abs).toBe('/samples/status-servers.csv');
   expect(r.sameOrigin).toBe('/samples/status-servers.json');   // stored as a path, so the model works on any copy of the app
   expect([r.dotdot, r.dotdot2, r.proto, r.js, r.data, r.http, r.creds, r.back, r.long]).toEqual(['', '', '', '', '', '', '', '', '']);
-  expect(r.fetchRel).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/samples\/status-servers\.csv$/);
+  expect(r.fetchRel).toBe(new URL('/samples/status-servers.csv', page.url()).href);   // whatever host the app is served from
   expect(r.fileErr).toBe('');
   // A relative source in the model passes validation and needs no approval.
   const job = await page.evaluate(() => {
