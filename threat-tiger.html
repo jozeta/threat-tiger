@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-NeGrJqdfhE0keDxonoGrsmfrDsJdXKo8K3TXq6UoIDU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VpqzIKXRMhiFDkS9X/O0kKBXYmtbIje3PfVMDsDAifc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6282,6 +6282,7 @@ Orders DB,down,datastore,App,,,</pre></div>
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
+        const LONG_PRESS_MS = 550;          // touch: holding a finger this long without moving opens the right-click menu
         const MAX_ACTIVITY_LOG = 5000;      // PERF-003: older entries are discarded
         const LEDGER_PAGE_SIZE = 200;       // PERF-003: rows rendered per page
 
@@ -9960,6 +9961,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                 }
                 const dx = to.offset - from.offset;
                 s.elements.forEach(e => { if (ids.has(e.id)) { e.pageId = to.id; e.x = (e.x || 0) + dx; if (typeof e.x2 === 'number') e.x2 += dx; } });
+                // Members left behind (on a hidden layer) form their own group: a group never spans two pages.
+                const stay = new Map();
+                s.elements.forEach(e => { if (e.groupId && !ids.has(e.id) && s.elements.some(m => ids.has(m.id) && m.groupId === e.groupId)) { if (!stay.has(e.groupId)) stay.set(e.groupId, this.newGroupId()); e.groupId = stay.get(e.groupId); } });
+                this.pruneLoneGroups();
                 s.flows.forEach(f => { if (ids.has(f.sourceId) && Array.isArray(f.points)) f.points = f.points.map(p => ({ x: p.x + dx, y: p.y })); });
                 this.logEvent('CHANGE', `Moved ${ids.size} shape${ids.size === 1 ? '' : 's'} to page "${to.name}"`);
                 s.selectedElementIds = [];
@@ -10302,6 +10307,9 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             recordUndoPoint() {
                 if (this.undoBaseline === undefined) { this.resetUndoHistory(); return; }
+                // Lanes fit themselves around their shapes on the next render; settle that first, or the snapshot never
+                // matches what is on screen and every undo lands back on the same state.
+                if (!this.isDraggingElements) this.layoutSwimlanes();
                 const current = this.serializeModel();
                 if (current === this.undoBaseline) return;
                 this.undoStack.push(this.undoBaseline);
@@ -10320,8 +10328,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const ids = new Set(this.state.elements.map(e => e.id));
                 this.state.selectedElementIds = this.state.selectedElementIds.filter(id => ids.has(id));
                 if (this.state.selectedFlowId && !this.state.flows.some(f => f.id === this.state.selectedFlowId)) this.state.selectedFlowId = null;
-                this.undoBaseline = json;
                 this.refreshAppViewVisualWorkspace();
+                this.undoBaseline = this.serializeModel();   // after the render, which may fit lanes around their shapes
                 if (shownPage && !this.pageById(shownPage)) this.zoomToFit();   // the page on screen is gone: show the one now active
                 this.updateUndoButtons();
             }
@@ -12126,10 +12134,19 @@ Orders DB,down,datastore,App,,,</pre></div>
                     touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
                     if (touches.size === 1) {
                         const empty = ev.target === svg || ev.target.classList.contains('canvas-grid');
-                        single = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, empty, moved: false };
+                        single = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, empty, moved: false, target: ev.target };
                         send('mousedown', empty ? svg : ev.target, single, empty ? 2 : 0);   // empty canvas: pan like a right-drag
+                        // A long press without moving opens the right-click menu (touch has no right button).
+                        const held = single;
+                        clearTimeout(this.longPressTimer);
+                        this.longPressTimer = setTimeout(() => {
+                            if (single !== held || held.moved) return;
+                            held.menu = true;
+                            this.cancelCanvasGesture();
+                            this.openCanvasMenuAt(held.target, held.x, held.y);
+                        }, LONG_PRESS_MS);
                     } else if (touches.size === 2) {
-                        if (single) { single = null; this.cancelCanvasGesture(); }   // a second finger turns the drag into a pinch
+                        if (single) { single = null; clearTimeout(this.longPressTimer); this.cancelCanvasGesture(); }   // a second finger turns the drag into a pinch
                         pinch = { ...two(), zoom: this.zoomScale, panX: this.panX, panY: this.panY };
                     }
                 }, { passive: false });
@@ -12146,7 +12163,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                         this.zoomScale = zoom;
                         this.applySvgViewportTransformations();
                     } else if (single && single.id === ev.pointerId) {
-                        if (Math.hypot(p.x - single.x, p.y - single.y) > 4) single.moved = true;
+                        if (single.menu) return;
+                        if (Math.hypot(p.x - single.x, p.y - single.y) > 4) { single.moved = true; clearTimeout(this.longPressTimer); }
                         send('mousemove', window, p, single.empty ? 2 : 0);
                     }
                 });
@@ -12156,6 +12174,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (pinch) { if (touches.size < 2) pinch = null; return; }   // the finger left after a pinch does nothing
                     if (!single || single.id !== ev.pointerId) return;
                     const s = single; single = null;
+                    clearTimeout(this.longPressTimer);
+                    if (s.menu) return;   // the long press opened the menu; lifting the finger leaves it open
                     if (ev.type === 'pointercancel') { this.cancelCanvasGesture(); return; }
                     send('mouseup', window, { x: ev.clientX, y: ev.clientY }, s.empty ? 2 : 0);
                     if (s.empty && !s.moved) this.clearActiveSelectionPointers();   // a tap on empty canvas deselects
@@ -12658,6 +12678,13 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             newGroupId() { return `g-${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`; }
 
+            /** A group lives on one page and needs two members: after a delete, ungroup or page move, drop what is left over. */
+            pruneLoneGroups() {
+                const key = (e) => `${e.groupId}|${e.pageId || ''}`, count = new Map();
+                this.state.elements.forEach(e => { if (e.groupId) count.set(key(e), (count.get(key(e)) || 0) + 1); });
+                this.state.elements.forEach(e => { if (e.groupId && count.get(key(e)) < 2) delete e.groupId; });
+            }
+
             /** Every shape on the current page that is on a visible layer. */
             selectAllOnPage() {
                 this.state.selectedFlowId = null;
@@ -12689,6 +12716,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const grouped = this.state.elements.filter(e => set.has(e.id) && e.groupId);
                 if (!grouped.length || this.blockedByReviewMode('ungroup shapes')) return;
                 grouped.forEach(e => delete e.groupId);
+                this.pruneLoneGroups();   // a member on a hidden layer would otherwise stay a group of one
                 this.logEvent('CHANGE', `Ungrouped ${grouped.length} shapes`);
                 this.refreshAppViewVisualWorkspace();
             }
@@ -12858,10 +12886,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); const n = items.length; items[(i + (ev.key === 'ArrowDown' ? 1 : -1) + n) % n].focus(); }
                     else if (ev.key === 'Home' || ev.key === 'End') { ev.preventDefault(); ev.stopPropagation(); items[ev.key === 'Home' ? 0 : items.length - 1].focus(); }
                     else if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); this.closeCanvasMenu(); }
+                    else if (ev.ctrlKey || ev.metaKey || ev.altKey) { ev.preventDefault(); ev.stopPropagation(); }   // no undo or other shortcut under an open menu
                 });
                 document.addEventListener('mousedown', (ev) => { if (!menu.contains(ev.target)) this.closeCanvasMenu(); }, true);
                 window.addEventListener('resize', () => this.closeCanvasMenu());
                 window.addEventListener('blur', () => this.closeCanvasMenu());
+                // Zooming or scrolling moves the canvas out from under the menu, so its actions would point at the wrong place.
+                document.addEventListener('wheel', (ev) => { if (!menu.contains(ev.target)) this.closeCanvasMenu(); }, { capture: true, passive: true });
+                document.addEventListener('scroll', (ev) => { if (!menu.contains(ev.target)) this.closeCanvasMenu(); }, true);
             }
             // ── end canvas editing basics ──
 
@@ -12884,7 +12916,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!this.clipboard || !this.clipboard.elements || this.clipboard.elements.length === 0) return;
                 if (this.blockedByReviewMode('paste')) return;
                 this.pasteCount = (this.pasteCount || 0) + 1;
-                const offset = 30 * this.pasteCount;   // each paste lands further away instead of stacking
+                let offX = 30 * this.pasteCount, offY = offX;   // each paste lands further away instead of stacking
+                // A lane copy that overlaps the original would claim the original's shapes (cells go by position): put it below.
+                const laneClips = this.clipboard.elements.filter(e => e.type === 'swimlane');
+                if (laneClips.length) {
+                    const bottom = (l) => { const g = this.swimlaneGeometry(l); return (l.y || 0) + g.titleHeight + g.headerHeight + g.rowHeights.reduce((a, b) => a + b, 0); };
+                    const span = Math.max(...laneClips.map(bottom)) - Math.min(...laneClips.map(l => l.y || 0));
+                    offX = 0; offY = (span + 40) * this.pasteCount;
+                }
                 const stamp = Date.now();
                 const rand = () => Math.floor(Math.random() * 100000);
                 const idMap = {};
@@ -12903,11 +12942,11 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const from = this.pageById(el.pageId);   // copied from a page that still exists: move by the exact page distance
                     const dx = from && active ? active.offset - from.offset : 0;
                     pageShift.set(el.id, dx);
-                    pastedEl.x = (pastedEl.x || 0) + offset + dx;
-                    pastedEl.y = (pastedEl.y || 0) + offset;
+                    pastedEl.x = (pastedEl.x || 0) + offX + dx;
+                    pastedEl.y = (pastedEl.y || 0) + offY;
                     if (pastedEl.x2 !== undefined && pastedEl.y2 !== undefined) {
-                        pastedEl.x2 = (pastedEl.x2 || 0) + offset + dx;
-                        pastedEl.y2 = (pastedEl.y2 || 0) + offset;
+                        pastedEl.x2 = (pastedEl.x2 || 0) + offX + dx;
+                        pastedEl.y2 = (pastedEl.y2 || 0) + offY;
                     }
                     if (pastedEl.name) pastedEl.name = pastedEl.name + " - copy";
                     delete pastedEl.layerId;   // stampLayers puts copies on the active layer
@@ -12925,7 +12964,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     pastedFlow.sourceId = idMap[f.sourceId];
                     pastedFlow.targetId = idMap[f.targetId];
                     const fdx = pageShift.get(f.sourceId) || 0;
-                    if (Array.isArray(pastedFlow.points)) pastedFlow.points = pastedFlow.points.map(p => ({ x: p.x + offset + fdx, y: p.y + offset }));
+                    if (Array.isArray(pastedFlow.points)) pastedFlow.points = pastedFlow.points.map(p => ({ x: p.x + offX + fdx, y: p.y + offY }));
                     delete pastedFlow.layerId;
                     this.state.flows.push(pastedFlow);
                 });
@@ -16192,6 +16231,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.state.threats = this.state.threats.filter(t => !plan.targetIds.has(t.elementId));
                 this.state.flows = this.state.flows.filter(f => !plan.flowIds.has(f.id));
                 this.state.elements = this.state.elements.filter(e => !plan.nodeIds.has(e.id));
+                this.pruneLoneGroups();
                 this.state.selectedElementIds = []; this.state.selectedFlowId = null;
 
                 const list = (names) => names.slice(0, 5).map(n => `"${n}"`).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
@@ -21010,7 +21050,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let cx, cy;
                 if (node) {
                     cx = node.x + (node.width || 0) / 2; cy = node.y + (node.height || 0) / 2;
-                    this.state.selectedElementIds = [node.id]; this.state.selectedFlowId = null;
+                    this.state.selectedElementIds = this.withGroups([node.id]); this.state.selectedFlowId = null;
                 } else {
                     const a = this.state.elements.find(e => e.id === flow.sourceId), b = this.state.elements.find(e => e.id === flow.targetId);
                     cx = ((a ? a.x + (a.width || 0) / 2 : 0) + (b ? b.x + (b.width || 0) / 2 : 0)) / 2;
@@ -21028,6 +21068,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const ends = flow ? this.state.elements.filter(e => e.id === flow.sourceId || e.id === flow.targetId) : [];
                     const hiddenLayer = [item, ...ends].map(x => this.layerOf(x)).find(l => l && l.visible === false);
                     this.notify(`"${toText(item.name) || 'This item'}" is on the hidden layer "${hiddenLayer ? hiddenLayer.name : ''}". Show that layer in Layers to select it.`, 'info');
+                } else if (this.isItemLocked(item)) {
+                    const lockedLayer = this.layerOf(item);
+                    this.notify(`"${toText(item.name) || 'This item'}" is on the locked layer "${lockedLayer ? lockedLayer.name : ''}". Unlock that layer in Layers to select it.`, 'info');
                 }
                 this.dom.svg.querySelectorAll(`[data-id="${CSS.escape(id)}"]`).forEach(el => {
                     el.classList.remove('focus-pulse'); void el.getBoundingClientRect(); el.classList.add('focus-pulse');
