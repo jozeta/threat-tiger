@@ -196,3 +196,19 @@ test('the Import diagram dialog imports an embedded diagram and offers the promp
   await expect.poll(() => page.evaluate(() => app.state.projectTitle)).toBe('TD model');
   expect(await page.evaluate(() => app.state.threats.length)).toBe(3);
 });
+
+test('many compressed chunks share one unpacking budget (no zip bomb)', async ({ page }) => {
+  await openApp(page);
+  const bomb = zlib.deflateSync(Buffer.alloc(6 * 1024 * 1024));   // 6 MB of zeros, a few KB packed
+  const z = (k) => { const data = Buffer.concat([Buffer.from(k, 'latin1'), Buffer.from([0, 0]), bomb]); return chunk('zTXt', data); };
+  const head = pngWith([]);
+  const iend = head.length - 12;
+  const png = Buffer.concat([head.subarray(0, iend), ...Array.from({ length: 12 }, () => z('mxfile')), head.subarray(iend)]);
+  const r = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const t = performance.now(); let res; try { res = await diagramFileToModel('bomb.png', bytes); } catch (e) { res = { error: e.message }; }
+    return { ms: performance.now() - t, format: res.format || null, error: res.error || null };
+  }, png.toString('base64'));
+  expect(r.ms).toBeLessThan(5000);
+  expect(r.format).toBeNull();
+});

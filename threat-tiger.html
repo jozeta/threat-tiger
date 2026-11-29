@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-v0YFdW8nBbqLJULjuaemzcOS2XgZbjJQTfoJwB2eIgw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vM4z+qrhUWIoCNYyu0lLt1PJAKgDfL94EtiuBbMeRQA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -8504,16 +8504,19 @@ Orders DB,down,datastore,App,,,</pre></div>
             return fallback;
         }
 
-        async function diagramInflate(bytes, format) {
+        /** One unpacking budget per imported file, shared by every chunk and page in it (no zip-bomb by many small parts). */
+        const diagramBudget = () => ({ left: DIAGRAM_LIMITS.inflated });
+        async function diagramInflate(bytes, format, budget) {
             if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot unpack compressed diagrams.');
+            if (!budget) throw new Error('No unpacking budget.');
             const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
             const reader = stream.getReader(), parts = [];
             let size = 0;
             for (;;) {
                 const { done, value } = await reader.read();
                 if (done) break;
-                size += value.length;
-                if (size > DIAGRAM_LIMITS.inflated) { reader.cancel(); throw new Error('The diagram is too large once unpacked.'); }
+                size += value.length; budget.left -= value.length;
+                if (budget.left < 0) { reader.cancel(); throw new Error('The diagram is too large once unpacked.'); }
                 parts.push(value);
             }
             const out = new Uint8Array(size); let at = 0;
@@ -8524,27 +8527,31 @@ Orders DB,down,datastore,App,,,</pre></div>
         const latin1Bytes = (s) => Uint8Array.from(s, c => c.charCodeAt(0) & 0xff);
 
         /** The text chunks of a PNG: Map(keyword → text). zTXt is inflated; iTXt is read when not compressed. */
-        async function pngTextChunks(bytes) {
+        const DIAGRAM_PNG_KEYS = new Set(['mxfile', 'mxGraphModel', 'application/vnd.excalidraw+json']);
+        async function pngTextChunks(bytes, budget) {
             const sig = [137, 80, 78, 71, 13, 10, 26, 10];
             if (bytes.length < 8 || sig.some((b, i) => bytes[i] !== b)) return null;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = new Map();
-            for (let at = 8; at + 12 <= bytes.length;) {
+            let seen = 0;
+            for (let at = 8; at + 12 <= bytes.length && seen < 64;) {
                 const len = view.getUint32(at), type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
                 const data = bytes.subarray(at + 8, Math.min(bytes.length, at + 8 + len));
                 at += 12 + len;
                 if (type === 'IEND') break;
                 if (!['tEXt', 'zTXt', 'iTXt'].includes(type)) continue;
-                const nul = data.indexOf(0); if (nul < 1) continue;
+                seen++;
+                const nul = data.indexOf(0); if (nul < 1 || nul > 79) continue;
                 const key = String.fromCharCode(...data.subarray(0, nul));
+                if (!DIAGRAM_PNG_KEYS.has(key)) continue;   // only the chunks a diagram lives in are unpacked
                 try {
                     if (type === 'tEXt') out.set(key, String.fromCharCode(...data.subarray(nul + 1)));
-                    else if (type === 'zTXt') out.set(key, diagramUtf8(await diagramInflate(data.subarray(nul + 2), 'deflate')));
+                    else if (type === 'zTXt') out.set(key, diagramUtf8(await diagramInflate(data.subarray(nul + 2), 'deflate', budget)));
                     else {
                         const compressed = data[nul + 1] === 1;
                         let p = nul + 3; p = data.indexOf(0, p) + 1; p = data.indexOf(0, p) + 1;   // language tag, translated keyword
                         if (p <= 0) continue;
                         const body = data.subarray(p);
-                        out.set(key, diagramUtf8(compressed ? await diagramInflate(body, 'deflate') : body));
+                        out.set(key, diagramUtf8(compressed ? await diagramInflate(body, 'deflate', budget) : body));
                     }
                 } catch (err) { console.warn('[ThreatTiger] PNG text chunk not readable', key, err); }
             }
@@ -8552,18 +8559,18 @@ Orders DB,down,datastore,App,,,</pre></div>
         }
 
         /** Excalidraw's embedded payload ({ encoded, compressed, encoding }) or a plain scene → the scene object. */
-        async function excalidrawScene(text) {
+        async function excalidrawScene(text, budget) {
             let obj = JSON.parse(text);
             if (isPlainObject(obj) && typeof obj.encoded === 'string') {
                 let bytes = latin1Bytes(obj.encoded);
-                if (obj.compressed) { try { bytes = await diagramInflate(bytes, 'deflate'); } catch { bytes = await diagramInflate(latin1Bytes(obj.encoded), 'deflate-raw'); } }
+                if (obj.compressed) { try { bytes = await diagramInflate(bytes, 'deflate', budget); } catch (err) { if (budget.left < 0) throw err; bytes = await diagramInflate(latin1Bytes(obj.encoded), 'deflate-raw', budget); } }
                 obj = JSON.parse(diagramUtf8(bytes));
             }
             return obj;
         }
 
         // ── draw.io ──
-        async function drawioModels(xmlText) {
+        async function drawioModels(xmlText, budget) {
             const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
             if (doc.querySelector('parsererror')) throw new Error('The draw.io file is not valid XML.');
             if (doc.documentElement.nodeName === 'mxGraphModel') return [{ name: '', model: doc.documentElement }];
@@ -8572,7 +8579,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let model = d.getElementsByTagName('mxGraphModel')[0];
                 const packed = (d.textContent || '').trim();
                 if (!model && packed) {
-                    const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw'));
+                    const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
                     let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
                     const inner = new DOMParser().parseFromString(xml, 'text/xml');
                     if (!inner.querySelector('parsererror')) model = inner.documentElement;
@@ -8585,6 +8592,7 @@ Orders DB,down,datastore,App,,,</pre></div>
         function convertDrawioModels(pages) {
             const model = { projectTitle: 'Imported draw.io diagram', elements: [], flows: [], threats: [], pages: [] };
             const warnings = [];
+            let cellsSeen = 0;
             pages.forEach((pg, pi) => {
                 const pageId = `p${pi + 1}`, offset = pi * PAGE_STRIDE;
                 model.pages.push({ id: pageId, name: pg.name || `Page ${pi + 1}`, offset });
@@ -8595,7 +8603,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     return { id: (w || c).getAttribute('id') || c.getAttribute('id'), parent: c.getAttribute('parent'), value: w ? (w.getAttribute('label') || w.getAttribute('value')) : c.getAttribute('value'),
                         style: c.getAttribute('style') || '', vertex: c.getAttribute('vertex') === '1', edge: c.getAttribute('edge') === '1', source: c.getAttribute('source'), target: c.getAttribute('target'),
                         x: Number(geo && geo.getAttribute('x')) || 0, y: Number(geo && geo.getAttribute('y')) || 0, w: Number(geo && geo.getAttribute('width')) || 0, h: Number(geo && geo.getAttribute('height')) || 0 };
-                }).filter(c => c.id);
+                }).filter(c => c.id).slice(0, Math.max(0, DIAGRAM_LIMITS.shapes * 4 - cellsSeen));
+                cellsSeen += cells.length;   // across all pages
                 const byId = new Map(cells.map(c => [c.id, c]));
                 const hasChildren = new Set(cells.filter(c => c.vertex).map(c => c.parent));
                 const abs = (c, depth = 0) => {   // geometry is relative to a parent shape
@@ -8747,35 +8756,35 @@ Orders DB,down,datastore,App,,,</pre></div>
          */
         async function diagramFileToModel(name, bytes) {
             if (bytes.length > DIAGRAM_LIMITS.bytes) return { format: null, reason: 'The file is larger than 15 MB.' };
-            const lower = toText(name).toLowerCase(), head = diagramUtf8(bytes.subarray(0, 512)).trimStart();
+            const lower = toText(name).toLowerCase(), head = diagramUtf8(bytes.subarray(0, 512)).trimStart(), budget = diagramBudget();
             let found = null;   // { format, convert: async () => { model, warnings } }
             const fromText = async (text) => {
                 // A DOCTYPE (and any entity it defines) is dropped before parsing: diagrams never need one.
                 text = text.replace(/^\s*(<\?xml[^>]*\?>\s*)?<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/i, '$1');
                 const t = text.trimStart();
                 if (t.startsWith('<mxfile') || t.startsWith('<mxGraphModel') || (t.startsWith('<?xml') && /<mxfile|<mxGraphModel/.test(t.slice(0, 2000)))) {
-                    return { format: 'draw.io', convert: async () => convertDrawioModels(await drawioModels(text)) };
+                    return { format: 'draw.io', convert: async () => convertDrawioModels(await drawioModels(text, budget)) };
                 }
                 if (t.startsWith('{')) {
                     let obj; try { obj = JSON.parse(text); } catch { return null; }
                     if (isThreatDragon(obj)) return { format: 'Threat Dragon', convert: async () => convertThreatDragon(obj) };
-                    if (isPlainObject(obj) && (obj.type === 'excalidraw' || typeof obj.encoded === 'string')) return { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text)) };
+                    if (isPlainObject(obj) && (obj.type === 'excalidraw' || typeof obj.encoded === 'string')) return { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text, budget)) };
                 }
                 return null;
             };
-            const png = await pngTextChunks(bytes);
+            const png = await pngTextChunks(bytes, budget);
             if (png) {
                 const mx = png.get('mxfile') || png.get('mxGraphModel');
                 if (mx) { let xml = mx; try { xml = decodeURIComponent(mx); } catch { /* plain XML */ } found = await fromText(xml); }
                 const ex = png.get('application/vnd.excalidraw+json');
-                if (!found && ex) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(ex)) };
+                if (!found && ex) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(ex, budget)) };
             } else if (lower.endsWith('.svg') || /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg/i.test(head)) {
                 const text = diagramUtf8(bytes);
                 const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
                 const content = svg && svg.getAttribute && svg.getAttribute('content');
                 if (content) found = await fromText(content);
                 const payload = /<!-- payload-start -->\s*([A-Za-z0-9+/=\s]+?)\s*<!-- payload-end -->/.exec(text);
-                if (!found && payload) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(diagramUtf8(Uint8Array.from(atob(payload[1].replace(/\s+/g, '')), c => c.charCodeAt(0))))) };
+                if (!found && payload) found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(diagramUtf8(Uint8Array.from(atob(payload[1].replace(/\s+/g, '')), c => c.charCodeAt(0))), budget)) };
             } else if (head.startsWith('<') || head.startsWith('{')) {
                 found = await fromText(diagramUtf8(bytes));
             }
