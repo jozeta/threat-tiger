@@ -21,11 +21,11 @@ test('large model stays within interaction budgets', async ({ page }) => {
     s.elements[0].name = 'Renamed';
     const undoBefore = app.undoStack.length;
     const logEvent = time(() => app.logEvent('CHANGE', 'x'));
+    const undoStep = app.undoStack.length === undoBefore + 1;   // the timed call really took an undo snapshot
     const refresh = time(() => app.refreshAppViewVisualWorkspace());
     app.state.selectedElementIds = app.state.elements.slice(0, 20).map((e) => e.id);
     const plan = app.planSelectionRemoval();
     const delete20 = time(() => app.applySelectionRemoval(plan));
-    const undoStep = app.undoStack.length === undoBefore + 1;   // the timed call really took an undo snapshot
     return { logEvent, undoStep, refresh, delete20, domNodes: document.getElementsByTagName('*').length };
   });
   console.log('[perf]', JSON.stringify(r));
