@@ -121,11 +121,13 @@ test('the align toolbar works with arrow keys and has one tab stop', async ({ pa
   await page.keyboard.press('ArrowRight');
   await expect(bar.locator('[data-align="center"]')).toBeFocused();
   await page.keyboard.press('End');
+  await expect(bar.locator('[data-action="lock"]')).toBeFocused();   // Lock position is the last button (1.27)
+  await page.keyboard.press('ArrowLeft');
   await expect(bar.locator('[data-align="bottom"]')).toBeFocused();   // distribute buttons are disabled with 2 shapes
   await page.keyboard.press('Home');
   await expect(bar.locator('[data-align="left"]')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(bar.locator('[data-align="bottom"]')).toBeFocused();   // wraps
+  await expect(bar.locator('[data-action="lock"]')).toBeFocused();   // wraps
 });
 
 test('on a narrow screen the align toolbar sits above the canvas controls', async ({ page }) => {
