@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-d5SUnmxdQpu14v9zgbQCSGgkRdnW8SKYl4TRLLHj00U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -2948,6 +2948,9 @@
                                 <div class="palette-subgroup d-flex flex-column gap-1" data-palette-group="erd" id="palette-erd" role="group" aria-label="Entity-relationship">
                                     <div class="palette-subgroup-title small fw-bold text-muted">Entity-relationship</div>
                                 </div>
+                                <div class="palette-subgroup d-flex flex-column gap-1" data-palette-group="mindmap" id="palette-mindmap" role="group" aria-label="Mind map">
+                                    <div class="palette-subgroup-title small fw-bold text-muted">Mind map</div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -5289,8 +5292,8 @@
 
 <section class="tt-help-section" id="help-palette-diagrams" aria-labelledby="help-h-palette-diagrams">
     <div class="tt-help-kicker">The palette</div>
-    <h3 id="help-h-palette-diagrams" tabindex="-1"><i class="bi bi-diagram-3" aria-hidden="true"></i>Architecture &amp; process diagrams: C4, UML, BPMN, ERD</h3>
-    <p>The <span class="tt-help-ui">Architecture &amp; Process Diagrams</span> section has four sub-groups (each can be hidden in a profile). Their text (technology, description, attributes, operations, rows) is edited in Properties → <em>Diagram Text</em>; classes and tables grow to fit.</p>
+    <h3 id="help-h-palette-diagrams" tabindex="-1"><i class="bi bi-diagram-3" aria-hidden="true"></i>Architecture &amp; process diagrams: C4, UML, BPMN, ERD, mind maps</h3>
+    <p>The <span class="tt-help-ui">Architecture &amp; Process Diagrams</span> section has five sub-groups (each can be hidden in a profile). Their text (technology, description, attributes, operations, rows) is edited in Properties → <em>Diagram Text</em>; classes and tables grow to fit.</p>
     <div class="tt-help-wrap"><table class="tt-help-table compact">
         <thead><tr><th>Group</th><th>Shapes</th><th>In the analysis?</th></tr></thead>
         <tbody>
@@ -5298,6 +5301,7 @@
             <tr><td>UML</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-uml-actor"></span>Actor, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-usecase"></span>Use case, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-note"></span>Note, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-package"></span>Package, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-class"></span>Class (name, attributes, operations).</td><td>No: notation only.</td></tr>
             <tr><td>BPMN</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-start"></span>Start, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-intermediate"></span>intermediate and <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-end"></span>end events, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-task"></span>Task, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-exclusive"></span>exclusive, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-parallel"></span>parallel and <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-inclusive"></span>inclusive gateways, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-data-object"></span>Data object.</td><td>No: notation only.</td></tr>
             <tr><td>Entity-relationship</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-erd-entity"></span>Entity table: one row per line; start a row with <code>PK</code> or <code>FK</code> to mark a key.</td><td>No: notation only.</td></tr>
+            <tr><td>Mind map</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-mm-central"></span>Central topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-main"></span>Main topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-subtopic"></span>Subtopic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-floating"></span>Floating topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-note"></span>Note, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-summary"></span>Summary bracket, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-boundary"></span>Boundary cloud. Join topics with ordinary connectors (curved, without arrowheads, reads best). The boundary cloud is drawn behind other shapes and carries the topics inside it when moved; stretch the summary bracket over the topics it sums up.</td><td>No: notation only.</td></tr>
         </tbody>
     </table></div>
     <figure class="tt-help-fig">
@@ -6572,8 +6576,8 @@ Orders DB,down,datastore,App,,,</pre></div>
         // Component decision: only the C4 shapes are model components (`library` set). A C4 person, software system,
         // container, component or external system is a real part of (or party to) the system, so it gets STRIDE threats,
         // suggestions, Insights coverage and attack paths: people and external systems use the external-entity library,
-        // the rest the process library. UML, BPMN and ERD shapes are notation (a use case, a gateway or a table schema is
-        // not a deployable component), so they get no threats and no suggestions; see isDiagramNotation().
+        // the rest the process library. UML, BPMN, ERD and mind map shapes are notation (a use case, a gateway, a table
+        // schema or a topic is not a deployable component), so they get no threats and no suggestions; see isDiagramNotation().
         const DIAGRAM_SHAPES = {
             c4_person:              { group: 'c4',   label: 'Person',               name: 'Person',          w: 160, h: 150, fill: '#08427b', stroke: '#052e56', library: 'interactor', kind: 'Person', fields: ['c4Description'], desc: 'A person who uses the system: a user, an operator or an administrator.' },
             c4_system:              { group: 'c4',   label: 'Software system',      name: 'Software System', w: 200, h: 120, fill: '#1168bd', stroke: '#0b4884', library: 'process', kind: 'Software System', fields: ['c4Description'], desc: 'The highest level of abstraction: something that delivers value to its users.' },
@@ -6594,6 +6598,13 @@ Orders DB,down,datastore,App,,,</pre></div>
             bpmn_gateway_inclusive: { group: 'bpmn', label: 'Inclusive gateway',    name: 'Inclusive',       w: 60,  h: 60,  fill: '#fef3c7', stroke: '#b45309', outside: true, desc: 'One or more outgoing paths are taken (diamond with O).' },
             bpmn_data_object:       { group: 'bpmn', label: 'Data object',          name: 'Data',            w: 60,  h: 80,  fill: '#ffffff', stroke: '#475569', outside: true, desc: 'Information a process reads or writes (page with a folded corner).' },
             erd_entity:             { group: 'erd',  label: 'Entity table',         name: 'Entity',          w: 200, h: 100, fill: '#ffffff', stroke: '#0f766e', fields: ['erdRows'], props: { erdRows: 'PK id\nFK user_id\ncreated_at' }, desc: 'A table: a title row and one row per attribute. Start a row with PK or FK to mark a key.' },
+            mm_central:             { group: 'mindmap', label: 'Central topic',     name: 'Central Topic',   w: 220, h: 110, fill: '#4f46e5', stroke: '#3730a3', desc: 'The main idea in the middle of the map (large, bold ellipse). Branch main topics out from it.' },
+            mm_main:                { group: 'mindmap', label: 'Main topic',        name: 'Main Topic',      w: 170, h: 60,  fill: '#0d9488', stroke: '#0f766e', desc: 'A first-level branch from the central topic (filled rounded box).' },
+            mm_subtopic:            { group: 'mindmap', label: 'Subtopic',          name: 'Subtopic',        w: 140, h: 40,  fill: '#ccfbf1', stroke: '#0d9488', desc: 'A detail under a main topic (light pill). Add as many levels as you need.' },
+            mm_floating:            { group: 'mindmap', label: 'Floating topic',    name: 'Floating Topic',  w: 150, h: 50,  fill: '#fef3c7', stroke: '#d97706', desc: 'An idea not yet attached to a branch (dashed outline): park it anywhere on the canvas.' },
+            mm_note:                { group: 'mindmap', label: 'Note',              name: 'Note',            w: 160, h: 90,  fill: '#fef9c3', stroke: '#ca8a04', desc: 'A sticky note with a folded corner for comments and open questions. The name is the note text.' },
+            mm_summary:             { group: 'mindmap', label: 'Summary bracket',   name: 'Summary',         w: 40,  h: 140, fill: '#ffffff', stroke: '#64748b', desc: 'A curly brace that gathers several topics; its name is written beside it. Stretch it to cover the topics.' },
+            mm_boundary:            { group: 'mindmap', label: 'Boundary cloud',    name: 'Boundary',        w: 420, h: 280, fill: '#e0f2fe', stroke: '#0284c7', desc: 'A cloud-outlined area that groups related topics. It is drawn behind other shapes and carries the shapes inside it when moved.' },
         };
         // Palette preview fill: dark fills (the C4 blues and grey) are lightened to a pale tint, like the other palette icons.
         function paletteTint(hex) {
@@ -6603,7 +6614,25 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] >= 180) return hex;
             return '#' + c.map(v => Math.round(v + (255 - v) * 0.78).toString(16).padStart(2, '0')).join('');
         }
-        const DIAGRAM_GROUPS = [['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship']];
+        /** Outline of a cloud filling a w×h box: arcs bulging outwards along an inset rectangle, clockwise. */
+        function cloudPath(w, h) {
+            const m = Math.max(4, Math.min(24, Math.min(w, h) * 0.08)), step = m * 2.4;
+            const corners = [[m, m], [w - m, m], [w - m, h - m], [m, h - m]], pts = [];
+            corners.forEach((a, i) => {
+                const b = corners[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.round(len / step));
+                for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+            });
+            const f = (v) => Math.round(v * 10) / 10;
+            let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+            pts.forEach((p, i) => {
+                const q = pts[(i + 1) % pts.length], r = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.6;
+                d += ` A${f(r)},${f(r)} 0 0 1 ${f(q[0])},${f(q[1])}`;
+            });
+            return `${d} Z`;
+        }
+        const DIAGRAM_GROUPS = [['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship'], ['mindmap', 'Mind map']];
+        // Diagram shapes drawn behind every other shape (in model order among themselves) that carry the shapes inside them.
+        const DIAGRAM_BACKDROP_TYPES = new Set(['mm_boundary']);
         // Multi-line text fields of the diagram shapes: [label, most characters, most lines, placeholder]. Untrusted on import.
         const DIAGRAM_TEXT_FIELDS = {
             c4Technology:  ['Technology', 120, 1, 'e.g. Node.js, PostgreSQL'],
@@ -7967,7 +7996,7 @@ Orders DB,down,datastore,App,,,</pre></div>
         // ── Cloud stencils ───────────────────────────────────────────────────────────
         // Palette sections and sub-groups that Settings → Palette can hide ([data-palette-group] in the palette).
         const PALETTE_GROUPS = [['attack', 'Attack paths & trees'], ['text', 'Text items'], ['data-nodes', 'Data nodes & icons'], ['ready-nodes', 'Ready-made nodes'],
-            ['flowchart', 'Flowchart items'], ['diagrams', 'Architecture & process diagrams'], ['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship']];
+            ['flowchart', 'Flowchart items'], ['diagrams', 'Architecture & process diagrams'], ['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship'], ['mindmap', 'Mind map']];
         const STENCIL_SETS = [['fluent', 'Devices & security'], ['brands', 'Security & DevOps brands'], ['devicon', 'Tech & OS logos'], ['aws', 'AWS'], ['azure', 'Azure'], ['entra', 'Microsoft Entra'], ['gcp', 'Google Cloud'], ['k8s', 'Kubernetes'],
             ['osa', 'Security architecture (OSA)'], ['tabler', 'Tabler (general)'], ['carbon', 'IBM Carbon'], ['redhat', 'Red Hat'], ['logos', 'SaaS & dev logos'], ['fabrands', 'Font Awesome brands']];
         // ── View profiles: constants (setupViewProfiles) ────────────────────────────────
@@ -13245,12 +13274,12 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             /**
              * Z-order: 'front' | 'back' | 'forward' | 'backward'. Shapes draw in model order within their kind (zones, boundary
-             * lines, lanes and tables, other shapes), so a step forward swaps with the next shape of the same kind.
+             * lines, lanes and tables, boundary clouds, other shapes), so a step forward swaps with the next shape of the same kind.
              */
             reorderSelection(mode) {
                 const set = new Set(this.state.selectedElementIds);
                 if (!set.size || this.blockedByReviewMode('change the drawing order')) return;
-                const kind = (e) => e.type === 'boundary' ? 'zone' : e.type === 'boundary_line' ? 'line' : (e.type === 'swimlane' || TT_DECOR_TYPES.includes(e.type)) ? 'decor' : 'node';
+                const kind = (e) => e.type === 'boundary' ? 'zone' : e.type === 'boundary_line' ? 'line' : (e.type === 'swimlane' || TT_DECOR_TYPES.includes(e.type)) ? 'decor' : DIAGRAM_BACKDROP_TYPES.has(e.type) ? 'backdrop' : 'node';
                 const list = this.state.elements, before = list.map(e => e.id).join();
                 if (mode === 'front' || mode === 'back') {
                     const picked = list.filter(e => set.has(e.id)), rest = list.filter(e => !set.has(e.id));
@@ -14959,7 +14988,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const fixed = { process: 'Process', datastore: 'Data store', interactor: 'External entity', infrastructure: 'Infrastructure', custom_image: 'Image',
                     boundary: 'Trust zone', boundary_line: 'Trust boundary line', swimlane: 'Swimlane', step_activity: 'Step', textbox: 'Text box', headline: 'Headline', table: 'Table' };
                 let label = fixed[t];
-                if (!label && isDiagramShape(t)) label = `${({ c4: 'C4', uml: 'UML', bpmn: 'BPMN', erd: 'ERD' })[DIAGRAM_SHAPES[t].group] || ''} ${DIAGRAM_SHAPES[t].label.toLowerCase()}`.trim();
+                if (!label && isDiagramShape(t)) label = `${({ c4: 'C4', uml: 'UML', bpmn: 'BPMN', erd: 'ERD', mindmap: 'Mind map' })[DIAGRAM_SHAPES[t].group] || ''} ${DIAGRAM_SHAPES[t].label.toLowerCase()}`.trim();
                 if (!label) label = (FLOWCHART_DEFAULTS[t] || ATTACK_SHAPE_DEFAULTS[t] || LANE_CONTAINER_DEFAULTS[t] || {}).label || t;
                 return variant === '3d' ? `${label}, 3D` : label;
             }
@@ -17194,12 +17223,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                 });
             }
 
-            /** Moving a lane container carries the shapes whose centre is inside it (zones and containers only when wholly inside). */
+            /** Moving a lane container or a boundary cloud carries the shapes whose centre is inside it (zones and containers only when wholly inside). */
             ttAddContainerContents(dragIds) {
                 const els = this.state.elements;
                 [...dragIds].forEach(id => {
                     const box = els.find(e => e.id === id);
-                    if (!box || !LANE_CONTAINER_TYPES.has(box.type)) return;
+                    if (!box || !(LANE_CONTAINER_TYPES.has(box.type) || DIAGRAM_BACKDROP_TYPES.has(box.type))) return;
                     const bx = toNumber(box.x, 0), by = toNumber(box.y, 0), bw = toNumber(box.width, 0), bh = toNumber(box.height, 0);
                     els.forEach(e => {
                         if (dragIds.has(e.id) || e.pageId !== box.pageId || ['boundary_line', 'swimlane'].includes(e.type)) return;
@@ -17207,7 +17236,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         const w = e.width || 240, h = e.height || 80;
                         const whole = e.x >= bx && e.y >= by && e.x + w <= bx + bw && e.y + h <= by + bh;
                         const centre = e.x + w / 2 >= bx && e.x + w / 2 <= bx + bw && e.y + h / 2 >= by && e.y + h / 2 <= by + bh;
-                        if (e.type === 'boundary' || LANE_CONTAINER_TYPES.has(e.type) ? whole : centre) dragIds.add(e.id);
+                        if (e.type === 'boundary' || LANE_CONTAINER_TYPES.has(e.type) || DIAGRAM_BACKDROP_TYPES.has(e.type) ? whole : centre) dragIds.add(e.id);
                     });
                 });
             }
@@ -19341,7 +19370,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 });
 
                 this.hideQuickAddGhost();   // anchor dots are recreated, so their hover state is lost
-                this.state.elements.filter(e => e.type !== 'boundary' && e.type !== 'boundary_line' && e.type !== 'swimlane' && !TT_DECOR_TYPES.includes(e.type)).forEach(rawNode => {
+                this.state.elements.filter(e => e.type !== 'boundary' && e.type !== 'boundary_line' && e.type !== 'swimlane' && !TT_DECOR_TYPES.includes(e.type))
+                    .sort((a, b) => DIAGRAM_BACKDROP_TYPES.has(b.type) - DIAGRAM_BACKDROP_TYPES.has(a.type))   // boundary clouds first (stable: model order among them)
+                    .forEach(rawNode => {
                     const node = this.liveNodeView(rawNode);   // live status: a recoloured copy to draw; rawNode is the stored shape
                     const isSelected = this.state.selectedElementIds.includes(node.id);
                     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -19957,6 +19988,25 @@ Orders DB,down,datastore,App,,,</pre></div>
                         add('rect', { x: 0, y: 0, width: w, height: h, ...paint }, 'box');
                         add('rect', { x: 0, y: 0, width: w, height: Math.min(28, h), fill: stroke, stroke, 'stroke-width': sw }, 'header');
                         break;
+                    case 'mm_central':
+                        add('ellipse', { cx, cy, rx: Math.max(1, cx - sw), ry: Math.max(1, cy - sw), ...paint, 'stroke-width': sw * 1.5 }, 'ellipse');
+                        break;
+                    case 'mm_main': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(14, h / 3), ...paint }, 'box'); break;
+                    case 'mm_subtopic': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(w, h) / 2, ...paint }, 'pill'); break;
+                    case 'mm_floating': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(12, h / 3), ...paint, 'stroke-dasharray': `${sw * 3},${sw * 2}` }, 'box'); break;
+                    case 'mm_note': {   // a sticky note with its bottom-right corner folded up
+                        const f = Math.min(w, h) * 0.22;
+                        add('path', { d: `M0,0 H${w} V${h - f} L${w - f},${h} H0 Z`, ...paint }, 'page');
+                        add('path', { d: `M${w},${h - f} L${w - f},${h - f} L${w - f},${h} Z`, fill: stroke, 'fill-opacity': 0.25, stroke, 'stroke-width': sw, 'stroke-linejoin': 'round' }, 'fold');
+                        break;
+                    }
+                    case 'mm_summary': {   // a curly brace "}" over the full height, its point at the middle of the right side
+                        add('rect', { x: 0, y: 0, width: w, height: h, fill: 'transparent', stroke: 'none' });   // hit area
+                        const x0 = sw, x1 = w * 0.5, x2 = Math.max(x1 + 1, w - sw), c = Math.min(h * 0.12, w * 0.6);
+                        add('path', { d: `M${x0},${sw} C${x1},${sw} ${x1},${sw} ${x1},${sw + c} V${cy - c} C${x1},${cy} ${x1},${cy} ${x2},${cy} C${x1},${cy} ${x1},${cy} ${x1},${cy + c} V${h - sw - c} C${x1},${h - sw} ${x1},${h - sw} ${x0},${h - sw}`, ...line, stroke: lineStroke, 'stroke-linejoin': 'round' }, 'brace');
+                        break;
+                    }
+                    case 'mm_boundary': add('path', { d: cloudPath(w, h), ...paint, 'fill-opacity': 0.55 }, 'cloud'); break;
                     default:
                         add('rect', { x: 0, y: 0, width: w, height: h, ...paint }, 'box');
                 }
@@ -20032,6 +20082,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                     });
                     return;
                 }
+                if (type === 'mm_summary') {   // the name beside the brace's point
+                    this.wrapDiagramText(name, 160, 12).slice(0, 3).forEach((l, i, all) => text(w + 8, h / 2 + (i - (all.length - 1) / 2) * 15, l, { size: 12, anchor: 'start', outside: true }));
+                    return;
+                }
+                if (type === 'mm_boundary') {   // the name in the top-left corner, like a container title
+                    const m = Math.max(4, Math.min(24, Math.min(w, h) * 0.08));
+                    text(m + 10, m + 14, this.fitDiagramText(name, w - 2 * m - 20, 13), { size: 13, weight: '700', anchor: 'start' });
+                    return;
+                }
+                const mm = { mm_central: [16, '700', 44], mm_main: [14, '700', 20], mm_subtopic: [12, '600', Math.max(16, h * 0.8)], mm_floating: [12, '600', 20], mm_note: [12, '400', 16] }[type];
+                if (mm) { block(this.wrapDiagramText(name, w - mm[2], mm[0]).map(l => [l, mm[0], mm[1], 'name']), 0, type === 'mm_note' ? h - Math.min(w, h) * 0.12 : h); return; }
                 // Use case, note, package, task: the name, wrapped, in the middle of the shape (below a package's tab).
                 const top = type === 'uml_package' ? Math.min(22, h * 0.2) : 0;
                 block(this.wrapDiagramText(name, w - (type === 'uml_usecase' ? 30 : 16), 12).map(l => [l, 12, '600', 'name']), top, h);
@@ -21726,7 +21787,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     inside.sort((a, b) => (a.width * a.height) - (b.width * b.height));   // innermost zone wins
                     return inside[0] || null;
                 };
-                const skip = ['boundary', 'boundary_line', 'textbox', 'headline', 'swimlane', ...TT_DECOR_TYPES];
+                const skip = ['boundary', 'boundary_line', 'textbox', 'headline', 'swimlane', ...TT_DECOR_TYPES, 'mm_boundary', 'mm_summary'];   // areas and the brace are not nodes
                 const nodes = this.state.elements.filter(e => !skip.includes(e.type) && onPage(e));
                 const ids = new Map(nodes.map((e, i) => [e.id, `n${i + 1}`]));
                 const shape = (e) => {
@@ -21740,7 +21801,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                         case 'fc_terminator': return `([${l}])`;
                         case 'fc_connector': return e.threeD ? `[(${l})]` : `((${l}))`;
                         case 'fc_data': case 'fc_manual_input': return `[/${l}/]`;
-                        case 'step_activity': return `>${l}]`;
+                        case 'step_activity': case 'mm_note': return `>${l}]`;
+                        case 'mm_central': return `((${l}))`;
+                        case 'mm_subtopic': return `([${l}])`;
                         default: return `(${l})`;   // processes and other shapes: rounded box
                     }
                 };
