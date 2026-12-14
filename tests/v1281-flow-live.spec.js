@@ -79,10 +79,44 @@ test('"Only while up" with follow off: both ends must be up; the flow\'s own sta
   expect(errors).toEqual([]);
 });
 
-test('"Only while up" with a node without a status check is still', async ({ page }) => {
-  await open(page, model(T(), (m) => { delete m.elements[1].liveStatus; }), 'name,status\na,up\nb,up\n');
+test('"Only while up" with one checked node and one end without a check: only the checked node counts', async ({ page }) => {
+  const status = await open(page, model(T(), (m) => { delete m.elements[1].liveStatus; }), 'name,status\na,up\nf,down\n');
+  await liveOnAndRefresh(page);
+  await expect(traffic(page, 'f-1')).toHaveCount(1);   // B has no check: ignored, not blocking; the flow's own "down" does not count
+  status.body = 'name,status\na,down\nf,up\n';
+  await refresh(page);
+  await expect(traffic(page, 'f-1')).toHaveCount(0);
+  expect(await page.evaluate(() => app.liveItems().map((it) => it.id))).not.toContain('f-1');   // the nodes decide: own check off
+});
+
+test('an older model: ends that cannot carry a check (Threat Modelling palette) leave "Only while up" to the flow\'s own check', async ({ page }) => {
+  const status = await open(page, model(T(), (m) => { m.elements.forEach((e) => { e.placedFrom = 'threat'; }); }), 'name,status\na,up\nb,up\nf,up\n');
+  await liveOnAndRefresh(page);
+  await expect(traffic(page, 'f-1')).toHaveCount(1);
+  expect(await flowG(page, 'f-1').locator('path.flow-line').getAttribute('stroke')).toBe(BLUE);   // coloured by its own rule
+  await expect(flowG(page, 'f-1').locator('.live-status-label')).toHaveText('FLOW UP');
+  await expect(flowG(page, 'f-1').locator('.live-status-pulse')).toHaveCount(1);
+  await expect(flowG(page, 'f-1').locator('.live-status-ind')).toHaveCount(0);   // still no dot
+  await expect(flowG(page, 'f-1').locator(':scope > title.live-status-tip')).toHaveCount(1);
+  status.body = 'name,status\na,up\nb,up\nf,down\n';
+  await refresh(page);
+  await expect(traffic(page, 'f-1')).toHaveCount(0);   // its own status is down
+  await selectFlow(page, 'f-1');
+  await expect(page.locator('#props-live-enabled')).toBeEnabled();
+  await expect(page.locator('#props-live-flow-off')).toBeHidden();
+  await expect(page.locator('#props-flow-traffic-nocheck')).toBeHidden();
+});
+
+test('"Only while up" with no check on the nodes or the line is still, and the traffic section says what to add', async ({ page }) => {
+  await open(page, model(T(), (m) => { delete m.elements[0].liveStatus; delete m.elements[1].liveStatus; delete m.flows[0].liveStatus; }), 'name,status\na,up\nb,up\n');
   await liveOnAndRefresh(page);
   await expect(traffic(page, 'f-1')).toHaveCount(0);
+  await selectFlow(page, 'f-1');
+  const hint = page.locator('#props-flow-traffic-nocheck');
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText('Add a status check to a connected node (or to this line) to animate it.');
+  await page.locator('#props-flow-traffic-when').selectOption('always');
+  await expect(hint).toBeHidden();
 });
 
 test('"Only while up" uses the followed node(s) only; speed and colour still come from their rules', async ({ page }) => {
