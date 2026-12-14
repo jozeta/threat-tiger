@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.26.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.26.1** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,8 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.26.1** fixes 27 bugs from a second bug check: a touch long-press that could run a menu item, switching to a synced model with outside pictures, stale or cut-off git lists, Browse links (`.git`, branch links, GitHub users), a diagram file built to freeze the tab, arrow directions, draw.io groups and tables, Threat Dragon details, and undo after a damaged saved model. See the [changelog](CHANGELOG.md).
 
 **1.26.0**
 *   **Import a diagram** from Threat Dragon (with its threats), draw.io / diagrams.net or Excalidraw, also from PNG and SVG pictures they exported. A plain picture gets a copy-and-paste prompt for any AI chat that turns it into Mermaid. See [Importing a diagram](#importing-a-diagram-from-threat-dragon-drawio-excalidraw-or-a-picture).

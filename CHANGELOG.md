@@ -5,6 +5,19 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.26.1
+
+### Fixed
+
+*   **Touch:** lifting the finger after a long press no longer runs the right-click menu item that opened under it (near the right or bottom edge a shape could be deleted); a second finger (pinch) closes the menu.
+*   **Switch between synced models:** *Switch anyway* to a model with pictures from other websites now asks about the pictures instead of silently not importing; one confirmation dialog waits for the previous one to close, for every question in the app. Two quick switches no longer both run.
+*   **Settings → Sync:** a slow branch or file list no longer shows up under a different repository or after Settings was closed; GitLab file lists over 1,000 entries and branch or repository lists over 100 are followed page by page or marked as cut off (the default branch is always offered); branches and files the app cannot sync to are left out with a note.
+*   **Import from git → Browse:** a self-hosted GitLab's own error (for example a refused token) is shown instead of a GitHub Enterprise "not found"; clone addresses ending in `.git`, branch links (`/tree/<branch>`, `/blob/<branch>/…`, also with a `/` in the branch name) and `github.com/<user>` pages work, also on GitHub Enterprise; *Open* waits until Browse is finished; a server error while reading files is reported instead of "No models found"; a saved but locked token is mentioned; a token the server refuses during a switch is forgotten. Branch names with a `/` are requested correctly from GitHub.
+*   **Import a diagram:** a file built to freeze the tab (many `<!DOCTYPE[`) is refused at once, and XML internal subsets are always refused; closing the dialog while a file is read leaves no stale result; double-clicking *Import* imports once; arrow heads set the direction (a start-only head reverses, two heads make the flow two-way) in draw.io and Excalidraw; plain draw.io groups no longer become trust zones and tables import as one table; `<` and `&` in plain labels are kept; every limit that leaves something out says so; Threat Dragon encryption, stored credentials, protocol, out-of-scope and descriptions are kept, and curved boundaries keep their bend; an unreadable draw.io page is left out with a warning instead of failing the whole file.
+*   **Startup:** if a saved model crashes the first render, undo can no longer bring it back; a saved model whose lanes were not yet laid out starts with nothing to undo.
+*   **Groups and layers:** grouping never leaves a group of one; layer `visible`/`locked` written as text are read correctly.
+*   **Development:** `cross-spawn` (dev dependency) updated for a security advisory; two unused test imports removed.
+
 ## 1.26.0
 
 ### Added

@@ -1,7 +1,7 @@
 // 1.16.0: elbow connectors, review mode, title block and legend.
 const { test } = require('@playwright/test');
-const { expect, openApp, demoSession, trackPageErrors, importJson, downloadText, clickControl } = require('./helpers');
-const { dragNode, clickNode, rename, nodeCentre } = require('./cov-helpers');
+const { expect, openApp, demoSession, trackPageErrors, downloadText, clickControl } = require('./helpers');
+const { dragNode, clickNode, rename } = require('./cov-helpers');
 
 const A = { id: 'a', type: 'process', name: 'Web app', x: 0, y: 200, width: 120, height: 60, secProps: {} };
 const B = { id: 'b', type: 'datastore', name: 'Orders DB', x: 400, y: 0, width: 120, height: 60, secProps: {} };

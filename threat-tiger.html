@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-eATlFOENZJhxjY1vmKtM4eO1XLV3IESt2ufrOrWJTOo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-tQo5u1cQZQAHv2gTlVfJ+tHULf+j8hF3vg3wLz83j9g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6409,7 +6409,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.26.0';
+        const APP_VERSION = '1.26.1';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -8431,7 +8431,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const id = toText(l.id).trim();
                 if (!LAYER_ID.test(id) || seen.has(id)) { ctx.warn(`Skipped a layer with a missing, invalid or duplicate id ("${id}").`); return; }
                 seen.add(id);
-                out.push({ id, name: toText(l.name).trim().slice(0, 60), visible: l.visible !== false, locked: l.locked === true });
+                out.push({ id, name: toText(l.name).trim().slice(0, 60), visible: !(l.visible === false || l.visible === 'false'), locked: l.locked === true || l.locked === 'true' });
             });
             const mainIdx = out.findIndex(l => l.id === 'main');
             const main = mainIdx >= 0 ? out.splice(mainIdx, 1)[0] : { ...DEFAULT_LAYER };
@@ -8613,14 +8613,17 @@ Orders DB,down,datastore,App,,,</pre></div>
             '- Trust boundaries, network zones, groups or dashed areas that contain boxes: a subgraph with the area\'s name, e.g. subgraph DMZ["DMZ"] ... end.',
             '- Do not invent boxes, labels or connections that are not in the picture; leave out decoration and legends.'
         ].join('\n');
-        const DIAGRAM_LIMITS = { bytes: 15 * 1024 * 1024, inflated: 20 * 1024 * 1024, shapes: 2000, flows: 4000, label: 200 };
+        const DIAGRAM_LIMITS = { bytes: 15 * 1024 * 1024, inflated: 20 * 1024 * 1024, shapes: 2000, flows: 4000, cells: 8000, pages: 20, threats: 500, label: 200 };
         const DIAGRAM_STORE_WORDS = /\b(db|database|data ?base|data ?store|store|storage|bucket|s3|blob|queue|topic|cache|redis|table|ledger|vault|repository|repo|file ?share|warehouse|sql|postgres|mysql|mongo|dynamo|kafka)\b/i;
         const DIAGRAM_ACTOR_WORDS = /\b(user|users|customer|customers|client|clients|browser|admin|administrator|attacker|person|people|actor|partner|third[- ]party|mobile app|operator|employee|visitor)\b/i;
 
-        /** Plain text of a label that may hold HTML (draw.io html=1): tags dropped, entities decoded, whitespace folded. */
-        function diagramText(raw) {
+        /**
+         * Plain text of a label: control characters dropped, whitespace folded. Only a label marked as HTML (draw.io
+         * html=1) is parsed as HTML (tags dropped, entities decoded); any other label keeps its < and & as written.
+         */
+        function diagramText(raw, html = false) {
             let s = toText(raw);
-            if (/[<&]/.test(s)) {
+            if (html && /[<&]/.test(s)) {
                 const doc = new DOMParser().parseFromString(`<!doctype html><body>${s.replace(/<br\s*\/?>/gi, ' ').slice(0, 20000)}`, 'text/html');
                 s = doc.body ? doc.body.textContent || '' : '';
             }
@@ -8662,10 +8665,26 @@ Orders DB,down,datastore,App,,,</pre></div>
             for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
             return out;
         }
-        /** XML for DOMParser: every DOCTYPE is dropped (diagrams never need one), and entity declarations left over are refused. */
+        /**
+         * XML for DOMParser: a plain DOCTYPE is dropped (diagrams never need one); one with an internal subset ([…], where
+         * entities are declared) or an entity declaration refuses the file. One forward scan, no backtracking regex: a
+         * file full of unfinished DOCTYPEs must not freeze the tab.
+         */
+        const DIAGRAM_ENTITY_ERROR = 'The file declares XML entities, which diagrams never need, so it was not opened.';
         function diagramSafeXml(text) {
-            const t = text.replace(/<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/gi, '');
-            if (/<!(DOCTYPE|ENTITY)/i.test(t)) throw new Error('The file declares XML entities, which diagrams never need, so it was not opened.');
+            const find = /<!DOCTYPE/gi, parts = [];
+            let from = 0, m;
+            while ((m = find.exec(text))) {
+                let i = m.index + 9;
+                while (i < text.length && text[i] !== '>' && text[i] !== '[') i++;
+                if (i >= text.length) throw new Error('The file has an unfinished DOCTYPE, so it is not valid XML.');
+                if (text[i] === '[') throw new Error(DIAGRAM_ENTITY_ERROR);   // an internal subset: refused straight away
+                parts.push(text.slice(from, m.index));
+                from = i + 1; find.lastIndex = from;
+            }
+            parts.push(text.slice(from));
+            const t = parts.join('');
+            if (/<!ENTITY/i.test(t)) throw new Error(DIAGRAM_ENTITY_ERROR);
             return t;
         }
 
@@ -8691,9 +8710,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                     else if (type === 'zTXt') out.set(key, diagramUtf8(await diagramInflate(data.subarray(nul + 2), 'deflate', budget)));
                     else {
                         const compressed = data[nul + 1] === 1;
-                        let p = nul + 3; p = data.indexOf(0, p) + 1; p = data.indexOf(0, p) + 1;   // language tag, translated keyword
-                        if (p <= 0) continue;
-                        const body = data.subarray(p);
+                        const lang = data.indexOf(0, nul + 3);   // language tag, then the translated keyword, each ends in NUL
+                        const translated = lang < 0 ? -1 : data.indexOf(0, lang + 1);
+                        if (translated < 0) continue;   // malformed: skip the chunk rather than decode the wrong bytes
+                        const body = data.subarray(translated + 1);
                         out.set(key, diagramUtf8(compressed ? await diagramInflate(body, 'deflate', budget) : body));
                     }
                 } catch (err) { console.warn('[ThreatTiger] PNG text chunk not readable', key, err); }
@@ -8713,111 +8733,166 @@ Orders DB,down,datastore,App,,,</pre></div>
         }
 
         // ── draw.io ──
+        /** Arrow heads → which way a connection points: { reverse, both }. A head is any value but none / empty. */
+        function diagramDirection(startHead, endHead) {
+            return { reverse: startHead && !endHead, both: startHead && endHead };
+        }
+        /** "Imported the first 2000 shapes; 100 left out." when a cap was reached. */
+        const diagramCapNote = (n, cap, what) => (n > 0 ? `Imported the first ${cap} ${what}; ${n} left out.` : '');
+
+        /** The pages of a draw.io file → { pages: [{ name, model }], warnings }. A page that cannot be read is left out. */
         async function drawioModels(xmlText, budget) {
             const doc = new DOMParser().parseFromString(diagramSafeXml(xmlText), 'text/xml');
             if (doc.querySelector('parsererror')) throw new Error('The draw.io file is not valid XML.');
-            if (doc.documentElement.nodeName === 'mxGraphModel') return [{ name: '', model: doc.documentElement }];
-            const out = [];
-            for (const d of [...doc.getElementsByTagName('diagram')].slice(0, 20)) {
+            if (doc.documentElement.nodeName === 'mxGraphModel') return { pages: [{ name: '', model: doc.documentElement }], warnings: [] };
+            const out = [], warnings = [], diagrams = [...doc.getElementsByTagName('diagram')];
+            let unreadable = 0;
+            for (const [i, d] of diagrams.slice(0, DIAGRAM_LIMITS.pages).entries()) {
+                const name = diagramText(d.getAttribute('name'));
                 let model = d.getElementsByTagName('mxGraphModel')[0];
                 const packed = (d.textContent || '').trim();
                 if (!model && packed) {
-                    const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
-                    let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
-                    const inner = new DOMParser().parseFromString(diagramSafeXml(xml), 'text/xml');
-                    if (!inner.querySelector('parsererror')) model = inner.documentElement;
+                    try {
+                        const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
+                        let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
+                        const inner = new DOMParser().parseFromString(diagramSafeXml(xml), 'text/xml');
+                        if (inner.querySelector('parsererror') || inner.documentElement.nodeName !== 'mxGraphModel') throw new Error('not a draw.io page');
+                        model = inner.documentElement;
+                    } catch (err) {
+                        if (budget.left < 0 || err.message === DIAGRAM_ENTITY_ERROR) throw err;   // too large or hostile: the whole file is refused
+                        unreadable++;
+                        warnings.push(`Page ${i + 1}${name ? ` ("${name}")` : ''} could not be read and was left out.`);
+                        continue;
+                    }
                 }
-                if (model && model.nodeName === 'mxGraphModel') out.push({ name: diagramText(d.getAttribute('name')), model });
+                if (model && model.nodeName === 'mxGraphModel') out.push({ name, model });
             }
-            return out;
+            if (!out.length && unreadable) throw new Error(`The draw.io file's ${unreadable === 1 ? 'page' : 'pages'} could not be read; the file may be damaged.`);
+            const extra = diagramCapNote(diagrams.length - DIAGRAM_LIMITS.pages, DIAGRAM_LIMITS.pages, 'pages');
+            if (extra) warnings.push(extra);
+            return { pages: out, warnings };
         }
 
-        function convertDrawioModels(pages) {
+        function convertDrawioModels({ pages, warnings: pageWarnings = [] }) {
             const model = { projectTitle: 'Imported draw.io diagram', elements: [], flows: [], threats: [], pages: [] };
-            const warnings = [];
-            let cellsSeen = 0;
+            const warnings = [...pageWarnings];
+            let cellsSeen = 0, cellsLeft = 0, shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
+            const token = (st, t) => new RegExp(`(^|;)${t}(;|$)`).test(st);
+            const styleValue = (st, key) => { const m = new RegExp(`(^|;)${key}=([^;]*)`).exec(st); return m ? m[2].trim() : null; };
+            const isHtml = (c) => token(c.style.toLowerCase(), 'html=1');
             pages.forEach((pg, pi) => {
                 const pageId = `p${pi + 1}`, offset = pi * PAGE_STRIDE;
                 model.pages.push({ id: pageId, name: pg.name || `Page ${pi + 1}`, offset });
                 // A cell may sit inside an <object>/<UserObject> wrapper that holds its id and label.
-                const cells = [...pg.model.getElementsByTagName('mxCell')].map(c => {
+                const all = [...pg.model.getElementsByTagName('mxCell')].map(c => {
                     const w = c.parentElement && ['object', 'UserObject'].includes(c.parentElement.nodeName) ? c.parentElement : null;
                     const geo = c.getElementsByTagName('mxGeometry')[0];
                     return { id: (w || c).getAttribute('id') || c.getAttribute('id'), parent: c.getAttribute('parent'), value: w ? (w.getAttribute('label') || w.getAttribute('value')) : c.getAttribute('value'),
                         style: c.getAttribute('style') || '', vertex: c.getAttribute('vertex') === '1', edge: c.getAttribute('edge') === '1', source: c.getAttribute('source'), target: c.getAttribute('target'),
                         x: Number(geo && geo.getAttribute('x')) || 0, y: Number(geo && geo.getAttribute('y')) || 0, w: Number(geo && geo.getAttribute('width')) || 0, h: Number(geo && geo.getAttribute('height')) || 0 };
-                }).filter(c => c.id).slice(0, Math.max(0, DIAGRAM_LIMITS.shapes * 4 - cellsSeen));
-                cellsSeen += cells.length;   // across all pages
+                }).filter(c => c.id);
+                const room = Math.max(0, DIAGRAM_LIMITS.cells - cellsSeen);   // across all pages
+                const cells = all.slice(0, room);
+                cellsLeft += all.length - cells.length; cellsSeen += cells.length;
                 const byId = new Map(cells.map(c => [c.id, c]));
-                const hasChildren = new Set(cells.filter(c => c.vertex).map(c => c.parent));
+                const kids = new Map();   // parent id → its child shapes
+                cells.filter(c => c.vertex).forEach(c => { if (!kids.has(c.parent)) kids.set(c.parent, []); kids.get(c.parent).push(c); });
                 const abs = (c, depth = 0) => {   // geometry is relative to a parent shape
                     const p = byId.get(c.parent);
                     if (!p || !p.vertex || depth > 20) return { x: c.x, y: c.y };
                     const q = abs(p, depth + 1); return { x: q.x + c.x, y: q.y + c.y };
                 };
+                // A table (shape=table) is one shape: its rows and cells are not shapes of their own.
+                const inTable = new Set();
+                cells.filter(c => c.vertex && token(c.style.toLowerCase(), 'shape=table')).forEach(t => (kids.get(t.id) || []).forEach(r => { inTable.add(r.id); (kids.get(r.id) || []).forEach(x => inTable.add(x.id)); }));
                 const edgeLabels = new Map();
-                cells.forEach(c => { const p = byId.get(c.parent); if (c.vertex && p && p.edge) { const t = diagramText(c.value); if (t) edgeLabels.set(p.id, t); } });
-                const ids = new Map();
-                cells.filter(c => c.vertex && !(byId.get(c.parent) || {}).edge).forEach(c => {
-                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) return;
-                    const st = c.style.toLowerCase(), name = diagramText(c.value);
-                    if (/^text;|(^|;)text(;|$)/.test(st) && !hasChildren.has(c.id)) {   // free text
-                        if (name) { const p = abs(c); model.elements.push({ id: `dio-${pi}-${model.elements.length}`, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, c.w), height: Math.max(30, c.h), pageId }); }
+                cells.forEach(c => { const p = byId.get(c.parent); if (c.vertex && p && p.edge) { const t = diagramText(c.value, isHtml(c)); if (t) edgeLabels.set(p.id, t); } });
+                const ids = new Map(), leftOut = new Set();
+                cells.filter(c => c.vertex && !(byId.get(c.parent) || {}).edge && !inTable.has(c.id)).forEach(c => {
+                    const st = c.style.toLowerCase(), name = diagramText(c.value, isHtml(c)), hasKids = kids.has(c.id);
+                    if (token(st, 'group')) return;   // a plain group (Ctrl+G) only holds its children together; they keep their place
+                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(c.id); return; }
+                    const p = abs(c), id = `dio-${pi}-${model.elements.length}`;
+                    if (/^text;|(^|;)text(;|$)/.test(st) && !hasKids) {   // free text
+                        if (name) model.elements.push({ id, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, c.w), height: Math.max(30, c.h), pageId });
                         return;
                     }
+                    if (token(st, 'shape=table')) {
+                        const grid = (kids.get(c.id) || []).map(r => (kids.get(r.id) || []).map(x => diagramText(x.value, isHtml(x))));
+                        model.elements.push({ id, type: 'table', name, x: p.x + offset, y: p.y, width: c.w || 360, height: c.h || 120, cells: grid.length ? grid : [['']], pageId });
+                        return;
+                    }
+                    const container = hasKids || token(st, 'container=1');
+                    const stroke = styleValue(st, 'strokecolor') !== 'none';
                     let type;
-                    if (/swimlane|container=1|group/.test(st) || hasChildren.has(c.id) || (/dashed=1/.test(st) && /fillcolor=none/.test(st))) type = 'boundary';
+                    if (/swimlane/.test(st) || (container && (name || (token(st, 'container=1') && stroke))) || (token(st, 'dashed=1') && styleValue(st, 'fillcolor') === 'none')) type = 'boundary';
+                    else if (container) return;   // an unlabelled, unframed holder of shapes: like a group
                     else if (/cylinder|datastore|database|shape=datastore|storage|disk/.test(st)) type = 'datastore';
                     else if (/umlactor|shape=actor|person|user/.test(st)) type = 'interactor';
                     else type = diagramTypeFromLabel(name);
-                    const p = abs(c), id = `dio-${pi}-${model.elements.length}`;
                     ids.set(c.id, id);
                     model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), x: p.x + offset, y: p.y, width: Math.max(type === 'interactor' ? 120 : 60, c.w || 160), height: Math.max(40, c.h || 80), pageId, secProps: {} });
                 });
                 let dropped = 0;
+                const comp = (id) => { const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
                 cells.filter(c => c.edge).forEach(c => {
-                    if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const comp = (id) => { const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
+                    if (leftOut.has(c.source) || leftOut.has(c.target)) { toLeftOut++; return; }
                     const s = comp(ids.get(c.source)), t = comp(ids.get(c.target));
                     if (!s || !t || s === t) { dropped++; return; }
-                    model.flows.push({ id: `dio-f-${pi}-${model.flows.length}`, sourceId: s, targetId: t, name: diagramText(c.value) || edgeLabels.get(c.id) || '', secProps: {} });
+                    if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                    const st = c.style.toLowerCase(), head = (k, fallback) => { const v = styleValue(st, k); return (v === null ? fallback : v) !== 'none' && v !== ''; };
+                    const dir = diagramDirection(head('startarrow', 'none'), head('endarrow', 'classic'));   // draw.io: an end arrow unless told otherwise
+                    model.flows.push({ id: `dio-f-${pi}-${model.flows.length}`, sourceId: dir.reverse ? t : s, targetId: dir.reverse ? s : t, isBidirectional: dir.both,
+                        name: diagramText(c.value, isHtml(c)) || edgeLabels.get(c.id) || '', secProps: {} });
                 });
                 if (dropped) warnings.push(`Left out ${dropped} connection(s) not attached to two shapes${pages.length > 1 ? ` on "${pg.name}"` : ''}.`);
             });
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} connection(s) to shapes that were left out.` : '',
+                diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'connections'), cellsLeft ? `The file has more than ${DIAGRAM_LIMITS.cells} cells; ${cellsLeft} were not read.` : ''].filter(Boolean).forEach(w => warnings.push(w));
             return { model, warnings };
         }
 
         // ── Excalidraw ──
         function convertExcalidraw(scene) {
             if (!isPlainObject(scene) || !Array.isArray(scene.elements)) throw new Error('This is not an Excalidraw drawing.');
-            const els = scene.elements.filter(e => isPlainObject(e) && !e.isDeleted).slice(0, DIAGRAM_LIMITS.shapes * 3);
+            const live = scene.elements.filter(e => isPlainObject(e) && !e.isDeleted), els = live.slice(0, DIAGRAM_LIMITS.cells);
             const byId = new Map(els.map(e => [toText(e.id), e]));
             const textOf = new Map();   // container id → its text
             els.forEach(e => { if (e.type === 'text' && e.containerId) textOf.set(toText(e.containerId), diagramText(e.text || e.originalText)); });
-            const model = { projectTitle: 'Imported Excalidraw drawing', elements: [], flows: [], threats: [] }, ids = new Map(), warnings = [];
+            const model = { projectTitle: 'Imported Excalidraw drawing', elements: [], flows: [], threats: [] }, ids = new Map(), warnings = [], leftOut = new Set();
             const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+            let shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
             els.forEach(e => {
-                if (model.elements.length >= DIAGRAM_LIMITS.shapes) return;
+                const shape = e.type === 'frame' || e.type === 'magicframe' || ['rectangle', 'ellipse', 'diamond'].includes(e.type) || (e.type === 'text' && !e.containerId);
+                if (!shape) return;
+                if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(toText(e.id)); return; }
                 const id = `exc-${model.elements.length}`, x = num(e.x), y = num(e.y), w = Math.abs(num(e.width)), h = Math.abs(num(e.height));
                 if (e.type === 'frame' || e.type === 'magicframe' || (e.type === 'rectangle' && e.strokeStyle === 'dashed' && !textOf.has(toText(e.id)))) {
                     ids.set(toText(e.id), id); model.elements.push({ id, type: 'boundary', name: diagramText(e.name) || textOf.get(toText(e.id)) || 'Trust zone', x, y, width: Math.max(80, w), height: Math.max(60, h) });
-                } else if (['rectangle', 'ellipse', 'diamond'].includes(e.type)) {
+                } else if (e.type !== 'text') {
                     const name = textOf.get(toText(e.id)) || '';
                     ids.set(toText(e.id), id); model.elements.push({ id, type: diagramTypeFromLabel(name), name: name || 'Component', x, y, width: Math.max(60, w), height: Math.max(40, h), secProps: {} });
-                } else if (e.type === 'text' && !e.containerId) {
+                } else {
                     const name = diagramText(e.text || e.originalText);
                     if (name) model.elements.push({ id, type: 'textbox', name, x, y, width: Math.max(80, w), height: Math.max(30, h) });
                 }
             });
             let dropped = 0;
             els.filter(e => e.type === 'arrow' || e.type === 'line').forEach(e => {
-                if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                const s = ids.get(toText(e.startBinding && e.startBinding.elementId)), t = ids.get(toText(e.endBinding && e.endBinding.elementId));
+                const sId = toText(e.startBinding && e.startBinding.elementId), tId = toText(e.endBinding && e.endBinding.elementId);
+                if (leftOut.has(sId) || leftOut.has(tId)) { toLeftOut++; return; }
+                const s = ids.get(sId), t = ids.get(tId);
                 const sEl = s && model.elements.find(x => x.id === s), tEl = t && model.elements.find(x => x.id === t);
                 if (!s || !t || s === t || sEl.type === 'boundary' || tEl.type === 'boundary') { if (e.type === 'arrow') dropped++; return; }
-                model.flows.push({ id: `exc-f-${model.flows.length}`, sourceId: s, targetId: t, name: textOf.get(toText(e.id)) || '', secProps: {} });
+                if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                // Excalidraw leaves out endArrowhead on old arrows (an arrow head by default); null means no head.
+                const endHead = e.endArrowhead === undefined ? e.type === 'arrow' : !!e.endArrowhead;
+                const dir = diagramDirection(!!e.startArrowhead, endHead);
+                model.flows.push({ id: `exc-f-${model.flows.length}`, sourceId: dir.reverse ? t : s, targetId: dir.reverse ? s : t, isBidirectional: dir.both, name: textOf.get(toText(e.id)) || '', secProps: {} });
             });
             if (dropped) warnings.push(`Left out ${dropped} arrow(s) not attached to two shapes.`);
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} arrow(s) to shapes that were left out.` : '',
+                diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'arrows'), live.length > els.length ? `The drawing has more than ${DIAGRAM_LIMITS.cells} parts; ${live.length - els.length} were not read.` : ''].filter(Boolean).forEach(w => warnings.push(w));
             if (!byId.size) warnings.push('The drawing is empty.');
             return { model, warnings };
         }
@@ -8833,24 +8908,39 @@ Orders DB,down,datastore,App,,,</pre></div>
             const model = { projectTitle: diagramText(td.summary.title) || 'Imported Threat Dragon model', scopeDefinition: long(td.summary.description) || 'Not Defined', participants: long(td.summary.owner, 300),
                 elements: [], flows: [], threats: [], pages: [] };
             const warnings = [];
-            let th = 0;
-            const addThreats = (list, ownerId) => (Array.isArray(list) ? list : []).slice(0, 500).forEach(t => {
-                if (!isPlainObject(t)) return;
-                const type = toText(t.type).trim(), cat = TD_CATEGORY[type.toLowerCase()];
-                const status = toText(t.status).toLowerCase();
-                const level = TD_LEVEL[toText(t.severity).toLowerCase()] || '3';
-                const mit = toText(t.mitigation).trim();
-                model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: toText(t.title).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
-                    status: status === 'mitigated' ? 'Mitigated / Resolved' : 'Open / Unmitigated', likelihood: level, impact: level,
-                    desc: [toText(t.description).trim(), cat ? '' : (type ? `Threat Dragon type: ${type}.` : ''), status === 'notapplicable' || status === 'not applicable' ? 'Marked not applicable in Threat Dragon.' : ''].filter(Boolean).join('\n\n').slice(0, 5000),
-                    mitigationExplanation: mit.slice(0, 5000) });
-            });
-            td.detail.diagrams.slice(0, 20).forEach((d, pi) => {
+            let th = 0, shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
+            const addThreats = (list, ownerId, ownerName) => {
+                const all = Array.isArray(list) ? list : [];
+                if (all.length > DIAGRAM_LIMITS.threats) warnings.push(`Imported the first ${DIAGRAM_LIMITS.threats} threats of "${ownerName || 'a component'}"; ${all.length - DIAGRAM_LIMITS.threats} left out.`);
+                all.slice(0, DIAGRAM_LIMITS.threats).forEach(t => {
+                    if (!isPlainObject(t)) return;
+                    const type = toText(t.type).trim(), cat = TD_CATEGORY[type.toLowerCase()];
+                    const status = toText(t.status).toLowerCase();
+                    const level = TD_LEVEL[toText(t.severity).toLowerCase()] || '3';
+                    const mit = toText(t.mitigation).trim();
+                    model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: toText(t.title).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
+                        status: status === 'mitigated' ? 'Mitigated / Resolved' : 'Open / Unmitigated', likelihood: level, impact: level,
+                        desc: [toText(t.description).trim(), cat ? '' : (type ? `Threat Dragon type: ${type}.` : ''), status === 'notapplicable' || status === 'not applicable' ? 'Marked not applicable in Threat Dragon.' : ''].filter(Boolean).join('\n\n').slice(0, 5000),
+                        mitigationExplanation: mit.slice(0, 5000) });
+                });
+            };
+            // v2 keeps a cell's properties in cell.data, v1 on the cell itself.
+            const info = (c) => (isPlainObject(c.data) ? c.data : c);
+            /** Notes from the description, the protocol and why the part is out of scope; isDisabled for out of scope. */
+            const details = (c, flow) => {
+                const d = info(c), out = d.outOfScope === true;
+                const notes = [long(d.description), flow && long(d.protocol, 200) ? `Protocol: ${long(d.protocol, 200)}` : '', out ? `Out of scope${long(d.reasonOutOfScope) ? `: ${long(d.reasonOutOfScope)}` : '.'}` : '']
+                    .filter(Boolean).join('\n\n').slice(0, 5000);
+                return { notes, ...(out ? { isDisabled: true } : {}) };
+            };
+            const diagrams = td.detail.diagrams;
+            if (diagrams.length > DIAGRAM_LIMITS.pages) warnings.push(diagramCapNote(diagrams.length - DIAGRAM_LIMITS.pages, DIAGRAM_LIMITS.pages, 'diagrams'));
+            diagrams.slice(0, DIAGRAM_LIMITS.pages).forEach((d, pi) => {
                 if (!isPlainObject(d)) return;
                 const pageId = `p${pi + 1}`, offset = pi * PAGE_STRIDE;
                 model.pages.push({ id: pageId, name: diagramText(d.title) || `Diagram ${pi + 1}`, offset });
                 const cells = (Array.isArray(d.cells) ? d.cells : (isPlainObject(d.diagramJson) && Array.isArray(d.diagramJson.cells) ? d.diagramJson.cells : [])).filter(isPlainObject);
-                const ids = new Map();
+                const ids = new Map(), leftOut = new Set();
                 const kindOf = (c) => {
                     const s = toText(c.shape || c.type).toLowerCase(), dt = toText(c.data && c.data.type).toLowerCase();
                     if (/flow/.test(s) || dt === 'tm.flow') return 'flow';
@@ -8865,33 +8955,50 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const nameOf = (c) => diagramText((c.data && c.data.name) || (c.attrs && c.attrs.text && c.attrs.text.text) || (c.attrs && c.attrs.label && c.attrs.label.text) || '');
                 const pos = (c) => ({ x: Number(c.position && c.position.x) || 0, y: Number(c.position && c.position.y) || 0, w: Number(c.size && c.size.width) || 0, h: Number(c.size && c.size.height) || 0 });
                 cells.forEach(c => {
-                    const k = kindOf(c); if (!k || k === 'flow' || model.elements.length >= DIAGRAM_LIMITS.shapes) return;
+                    const k = kindOf(c); if (!k || k === 'flow') return;
+                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(toText(c.id)); return; }
                     const id = `td-${pi}-${model.elements.length}`, p = pos(c), name = nameOf(c);
                     if (k === 'line') {
                         const a = c.source || {}, b = c.target || {};
                         if (!Number.isFinite(Number(a.x)) || !Number.isFinite(Number(b.x))) return;
-                        model.elements.push({ id, type: 'boundary_line', name: name || 'Trust boundary', x: Number(a.x) + offset, y: Number(a.y) || 0, x2: Number(b.x) + offset, y2: Number(b.y) || 0, pageId });
+                        const line = { id, type: 'boundary_line', name: name || 'Trust boundary', x: Number(a.x) + offset, y: Number(a.y) || 0, x2: Number(b.x) + offset, y2: Number(b.y) || 0, pageId };
+                        // A curved boundary: the middle vertex becomes the bend, so the curve passes through it
+                        // (the bend is the control point's offset from the middle of the line: twice the curve's own).
+                        const vs = (Array.isArray(c.vertices) ? c.vertices : []).filter(v => isPlainObject(v) && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)));
+                        if (vs.length) {
+                            const v = vs[Math.floor(vs.length / 2)];
+                            line.bendX = 2 * (Number(v.x) + offset - (line.x + line.x2) / 2); line.bendY = 2 * (Number(v.y) - (line.y + line.y2) / 2);
+                        }
+                        model.elements.push(line);
                         return;
                     }
                     if (k === 'text') { if (name) model.elements.push({ id, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, p.w), height: Math.max(30, p.h), pageId }); return; }
-                    const type = k === 'zone' ? 'boundary' : k;
+                    const type = k === 'zone' ? 'boundary' : k, d = info(c), secProps = {};
+                    if (type === 'datastore') {
+                        if (d.storesCredentials === true) secProps.storesCredentials = 'true';
+                        if (d.isEncrypted === true) secProps.encryptedAtRest = 'true';
+                    }
                     ids.set(toText(c.id), id);
-                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), notes: long(c.data && c.data.description), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps: {} });
-                    if (type !== 'boundary') addThreats((c.data && c.data.threats) || c.threats, id);
+                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), ...details(c, false), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps });
+                    if (type !== 'boundary') addThreats((c.data && c.data.threats) || c.threats, id, name);
                 });
                 let dropped = 0;
                 cells.filter(c => kindOf(c) === 'flow').forEach(c => {
-                    if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const end = (e) => { const id = ids.get(toText(e && (e.cell || e.id))); const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
+                    const ref = (e) => toText(e && (e.cell || e.id));
+                    if (leftOut.has(ref(c.source)) || leftOut.has(ref(c.target))) { toLeftOut++; return; }
+                    const end = (e) => { const id = ids.get(ref(e)); const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
                     const s = end(c.source), t = end(c.target);
                     if (!s || !t || s === t) { dropped++; return; }
-                    const id = `td-f-${pi}-${model.flows.length}`;
+                    if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                    const id = `td-f-${pi}-${model.flows.length}`, d = info(c);
                     const label = nameOf(c) || diagramText(Array.isArray(c.labels) && c.labels[0] && (c.labels[0].attrs && c.labels[0].attrs.text ? c.labels[0].attrs.text.text : c.labels[0].text));
-                    model.flows.push({ id, sourceId: s, targetId: t, name: label, notes: long(c.data && c.data.description), isBidirectional: !!(c.data && c.data.isBidirectional === true), secProps: {} });
-                    addThreats((c.data && c.data.threats) || c.threats, id);
+                    model.flows.push({ id, sourceId: s, targetId: t, name: label, ...details(c, true), isBidirectional: d.isBidirectional === true,
+                        secProps: d.isEncrypted === true ? { encrypted: 'true' } : {} });
+                    addThreats((c.data && c.data.threats) || c.threats, id, label);
                 });
                 if (dropped) warnings.push(`Left out ${dropped} data flow(s) not attached to two components on "${diagramText(d.title)}".`);
             });
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} data flow(s) to shapes that were left out.` : '', diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'data flows')].filter(Boolean).forEach(w => warnings.push(w));
             return { model, warnings };
         }
 
@@ -8927,11 +9034,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const svg = new DOMParser().parseFromString(diagramSafeXml(text), 'image/svg+xml').documentElement;
                 const content = svg && svg.getAttribute && svg.getAttribute('content');
                 if (content) found = await fromText(content);
-                const payload = /<!-- payload-start -->\s*([A-Za-z0-9+/=\s]+?)\s*<!-- payload-end -->/.exec(text);
-                if (!found && payload) {
+                // indexOf, not a regex: whitespace runs between the markers made the old pattern take minutes.
+                const START = '<!-- payload-start -->', start = text.indexOf(START), end = start < 0 ? -1 : text.indexOf('<!-- payload-end -->', start + START.length);
+                const payload = end < 0 ? null : text.slice(start + START.length, end);
+                if (!found && payload !== null && /^[A-Za-z0-9+/=\s]+$/.test(payload)) {
                     // Excalidraw writes a byte string (btoa): the compressed "encoded" part must stay one char per byte.
                     // An old, uncompressed payload is plain UTF-8 JSON.
-                    const bin = atob(payload[1].replace(/\s+/g, ''));
+                    const bin = atob(payload.replace(/\s+/g, ''));
                     let text = bin;
                     try { const o = JSON.parse(bin); if (!(isPlainObject(o) && typeof o.encoded === 'string')) text = diagramUtf8(latin1Bytes(bin)); } catch { text = diagramUtf8(latin1Bytes(bin)); }
                     found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text, budget)) };
@@ -8942,7 +9051,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (found && found.model === false) return { format: null, reason: found.reason, notDiagram: true };
             if (!found) return { format: null, reason: 'No diagram data this app can read was found in this file (Threat Dragon, draw.io or Excalidraw).' };
             const { model, warnings } = await found.convert();
-            const comps = model.elements.filter(e => !['boundary', 'boundary_line', 'textbox'].includes(e.type)).length;
+            const comps = model.elements.filter(e => !['boundary', 'boundary_line', 'textbox', 'table'].includes(e.type)).length;
             const counts = { components: comps, zones: model.elements.filter(e => e.type === 'boundary' || e.type === 'boundary_line').length, flows: model.flows.length, threats: model.threats.length, pages: (model.pages || []).length || 1 };
             if (!model.elements.length) return { format: found.format, reason: `The ${found.format} file has no shapes this app can use.` };
             return { format: found.format, model, counts, warnings };
@@ -8960,9 +9069,31 @@ Orders DB,down,datastore,App,,,</pre></div>
             try { data = await res.json(); } catch { /* not JSON */ }
             // GitHub answers a spent rate limit with 403 (or 429); that is not a token problem.
             const rateLimited = res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(toText(data && data.message))));
-            return { status: res.status, ok: res.ok, data, rateLimited };
+            // The next page of a list (RFC 8288 Link header, GitHub and GitLab), only on the same server.
+            let next = null;
+            const m = /<([^>]+)>\s*;\s*rel="?next"?/i.exec(res.headers.get('link') || '');
+            if (m) { try { const n = new URL(m[1], url); if (n.origin === new URL(url).origin && n.protocol === 'https:') next = n.href; } catch { /* ignored */ } }
+            return { status: res.status, ok: res.ok, data, rateLimited, next };
+        }
+        /** A list over several pages (following the Link header): the items, truncated: true when maxPages ran out. */
+        async function gitPagedList(cfg, token, url, onFirstPage, what, maxPages = 10) {
+            const items = [];
+            for (let i = 0; i < maxPages && url; i++) {
+                const r = await gitFetch(cfg, token, url);
+                if (i === 0 && onFirstPage) onFirstPage(r);
+                if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, what);
+                items.push(...r.data);
+                url = r.next;
+            }
+            items.truncated = !!url;
+            return items;
         }
         function gitHttpError(r, what) {
+            const err = gitHttpErrorOf(r, what);
+            err.status = r.status;
+            return err;
+        }
+        function gitHttpErrorOf(r, what) {
             const msg = r.data && typeof r.data.message === 'string' ? ` (${r.data.message.slice(0, 160)})` : '';
             if (r.rateLimited) return new GitSyncError(`The server's request limit is used up${msg}. Wait a while and try again; signed-in requests (with an access token) get a much higher limit.`, 'ratelimit');
             if (r.status === 401) return new GitSyncError('The server rejected the access token (401). Check that it is correct and has not expired.', 'auth');
@@ -8995,6 +9126,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
             return cfg ? normalizeGitSync(cfg) : null;
         }
+        const gitNotFound = (cfg) => Object.assign(new GitSyncError(`Repository "${cfg.repo}" was not found (404). Check the name; a private repository needs an access token.`, 'auth'), { status: 404 });
         const GitRemote = {
             fileUrl(cfg) {
                 if (cfg.provider === 'github') return `${cfg.host}/repos/${cfg.repo}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
@@ -9008,19 +9140,19 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!r.ok) throw gitHttpError(r, 'open the repository');
                 if (cfg.provider === 'github' && r.data && r.data.permissions && r.data.permissions.push === false) throw new GitSyncError('The access token can read this repository but not write to it.', 'auth');
             },
-            /** Branch names (up to 100). */
+            /** Branch names (up to 10 pages of 100; list.truncated when there are more). */
             async branches(cfg, token) {
                 const url = cfg.provider === 'github' ? `${cfg.host}/repos/${cfg.repo}/branches?per_page=100` : `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}/repository/branches?per_page=100`;
-                const r = await gitFetch(cfg, token, url);
-                if (r.status === 404) throw new GitSyncError(`Repository "${cfg.repo}" was not found (404). Check the name; a private repository needs an access token.`, 'auth');
-                if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the branches');
-                return r.data.map(b => toText(b && b.name)).filter(n => n && n.length <= 100).slice(0, 100);
+                const data = await gitPagedList(cfg, token, url, (r) => { if (r.status === 404) throw gitNotFound(cfg); }, 'list the branches');
+                const list = data.map(b => toText(b && b.name)).filter(n => n && n.length <= 100);
+                list.truncated = data.truncated;
+                return list;
             },
             /** The repository's default branch (or 'main'). */
             async defaultBranch(cfg, token) {
                 const url = cfg.provider === 'github' ? `${cfg.host}/repos/${cfg.repo}` : `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}`;
                 const r = await gitFetch(cfg, token, url);
-                if (r.status === 404) throw new GitSyncError(`Repository "${cfg.repo}" was not found (404). Check the name; a private repository needs an access token.`, 'auth');
+                if (r.status === 404) throw gitNotFound(cfg);
                 if (!r.ok || !isPlainObject(r.data)) throw gitHttpError(r, 'open the repository');
                 return toText(r.data.default_branch) || 'main';
             },
@@ -9029,30 +9161,33 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const out = [];
                 const take = (list) => list.forEach(x => { if (isPlainObject(x) && out.length < 5000 && (x.type === 'tree' || x.type === 'blob')) out.push({ path: toText(x.path), type: x.type }); });
                 if (cfg.provider === 'github') {
-                    const r = await gitFetch(cfg, token, `${cfg.host}/repos/${cfg.repo}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`);
-                    if (r.status === 404) throw new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the repository is private.`, 'auth');
+                    // tree_sha takes a branch name; a "/" in it stays a path separator (encoded as %2F the ref may not be found).
+                    const r = await gitFetch(cfg, token, `${cfg.host}/repos/${cfg.repo}/git/trees/${cfg.branch.split('/').map(encodeURIComponent).join('/')}?recursive=1`);
+                    if (r.status === 404) throw Object.assign(new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the repository is private.`, 'auth'), { status: 404 });
                     if (!r.ok || !isPlainObject(r.data) || !Array.isArray(r.data.tree)) throw gitHttpError(r, 'list the files');
                     take(r.data.tree);
                     if (r.data.truncated) out.truncated = true;   // GitHub stops at about 100,000 entries
                 } else {
                     for (let page = 1; page <= 10; page++) {
                         const r = await gitFetch(cfg, token, `${cfg.host}/api/v4/projects/${encodeURIComponent(cfg.repo)}/repository/tree?ref=${encodeURIComponent(cfg.branch)}&recursive=true&per_page=100&page=${page}`);
-                        if (r.status === 404) throw new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the project is private.`, 'auth');
+                        if (r.status === 404) throw Object.assign(new GitSyncError(`Branch ${cfg.branch} of ${cfg.repo} was not found (404), or the project is private.`, 'auth'), { status: 404 });
                         if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the files');
                         take(r.data);
                         if (r.data.length < 100) break;
+                        if (page === 10) out.truncated = true;   // 1000 entries listed and there may be more
                     }
                 }
                 const list = out.filter(x => x.path && x.path.length <= 200);
                 list.truncated = !!out.truncated || out.length >= 5000;
                 return list;
             },
-            /** A GitHub user's or organisation's public repositories: [{ repo, branch, description }]. */
+            /** A GitHub user's or organisation's public repositories: [{ repo, branch, description }] (up to 10 pages of 100; list.truncated when there are more). */
             async userRepos(cfg, user, token) {
-                const r = await gitFetch(cfg, token, `${cfg.host}/users/${encodeURIComponent(user)}/repos?per_page=100&sort=updated`);
-                if (r.status === 404) throw new GitSyncError(`No GitHub user or organisation called "${user}".`);
-                if (!r.ok || !Array.isArray(r.data)) throw gitHttpError(r, 'list the repositories');
-                return r.data.filter(isPlainObject).map(x => ({ repo: toText(x.full_name), branch: toText(x.default_branch) || 'main', description: toText(x.description).slice(0, 120) })).filter(x => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x.repo)).slice(0, 100);
+                const data = await gitPagedList(cfg, token, `${cfg.host}/users/${encodeURIComponent(user)}/repos?per_page=100&sort=updated`,
+                    (r) => { if (r.status === 404) throw new GitSyncError(`No GitHub user or organisation called "${user}".`); }, 'list the repositories');
+                const list = data.filter(isPlainObject).map(x => ({ repo: toText(x.full_name), branch: toText(x.default_branch) || 'main', description: toText(x.description).slice(0, 120) })).filter(x => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x.repo));
+                list.truncated = data.truncated;
+                return list;
             },
             /** { exists: false } or { exists: true, id, commit, text }. */
             async read(cfg, token) {
@@ -9984,9 +10119,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.assertValidOperatorProfileAuthentication();
                 const seenWelcome = localStorage.getItem('threat_tiger_welcome_seen') === 'true' || localStorage.getItem('license_accepted') === 'true';
                 if (!seenWelcome) this.helpModal.show();
-                this.resetUndoHistory();
                 try { this.refreshAppViewVisualWorkspace(); }
                 catch (err) { this.quarantineStoredSession(err); this.refreshAppViewVisualWorkspace(); }
+                this.resetUndoHistory();   // after the first render, which may fit lanes around their shapes
                 this.isCanvasUnsaved = false;
                 this.bindBeforeUnloadEvent();
             }
@@ -12834,7 +12969,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                             this.openCanvasMenuAt(held.target, held.x, held.y);
                         }, LONG_PRESS_MS);
                     } else if (touches.size === 2) {
-                        if (single) { single = null; clearTimeout(this.longPressTimer); this.cancelCanvasGesture(); }   // a second finger turns the drag into a pinch
+                        if (single) {   // a second finger turns the drag (or the hold) into a pinch
+                            if (single.menu) this.closeCanvasMenu();
+                            single = null; clearTimeout(this.longPressTimer); this.cancelCanvasGesture();
+                        }
                         pinch = { ...two(), zoom: this.zoomScale, panX: this.panX, panY: this.panY };
                     }
                 }, { passive: false });
@@ -12863,7 +13001,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!single || single.id !== ev.pointerId) return;
                     const s = single; single = null;
                     clearTimeout(this.longPressTimer);
-                    if (s.menu) return;   // the long press opened the menu; lifting the finger leaves it open
+                    if (s.menu) {
+                        // The long press opened the menu; lifting the finger leaves it open. The browser still sends a click
+                        // after the lift, and near an edge the menu opens under the finger: that click must not run an item.
+                        if (ev.type === 'pointerup') {
+                            const swallow = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); done(); };
+                            const done = () => { clearTimeout(timer); window.removeEventListener('click', swallow, true); };
+                            const timer = setTimeout(done, 700);
+                            window.addEventListener('click', swallow, true);
+                        }
+                        return;
+                    }
                     if (ev.type === 'pointercancel') { this.cancelCanvasGesture(); return; }
                     send('mouseup', window, { x: ev.clientX, y: ev.clientY }, s.empty ? 2 : 0);
                     if (s.empty && !s.moved) this.clearActiveSelectionPointers();   // a tap on empty canvas deselects
@@ -13397,6 +13545,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (this.blockedByReviewMode('group shapes')) return;
                 const gid = this.newGroupId(), set = new Set(ids);
                 this.state.elements.forEach(e => { if (set.has(e.id)) e.groupId = gid; });
+                this.pruneLoneGroups();   // a member left behind on a hidden layer would otherwise stay a group of one
                 this.logEvent('CHANGE', `Grouped ${ids.length} shapes`);
                 this.refreshAppViewVisualWorkspace();
             }
@@ -13816,6 +13965,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             openGitSettings(message = '', variant = 'muted', tab = 'sync') {
                 this.showSettingsTab(tab);
+                this.clearGitBrowse();   // lists from an earlier visit belong to what was typed then
                 this.renderPaletteSettings();
                 const cfg = normalizeGitSync(this.state.gitSync) || { provider: 'github', host: GIT_PROVIDERS.github.host, repo: '', branch: 'main', path: 'threat-model.json' };
                 document.getElementById('git-provider').value = cfg.provider;
@@ -17173,7 +17323,13 @@ Orders DB,down,datastore,App,,,</pre></div>
              * Styled replacement for confirm(). onCancel runs for the Cancel button and, when there is no onDismiss, also
              * for Esc, × or a click beside the dialog; with onDismiss those run onDismiss instead.
              */
-            confirmAction({ title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', onConfirm, onCancel, onDismiss }) {
+            confirmAction(opts) {
+                const { title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', onConfirm, onCancel, onDismiss } = opts;
+                const modalEl = document.getElementById('modal-confirm-delete');
+                // One dialog serves every question. While it is open or still fading out, Bootstrap ignores show(): wait
+                // until it is hidden (each earlier question's own hidden listener runs first), then ask.
+                if (this.confirmOpen) { modalEl.addEventListener('hidden.bs.modal', () => this.confirmAction(opts), { once: true }); return; }
+                this.confirmOpen = true;
                 document.getElementById('modal-confirm-delete-title').textContent = title;
                 document.getElementById('modal-confirm-delete-body').textContent = body;
                 document.getElementById('btn-confirm-cancel').textContent = cancelLabel;
@@ -17187,8 +17343,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const cancelBtn = document.getElementById('btn-confirm-cancel');
                 const onCancelClick = () => { cancelled = true; };
                 cancelBtn.addEventListener('click', onCancelClick);
-                const modalEl = document.getElementById('modal-confirm-delete');
                 modalEl.addEventListener('hidden.bs.modal', () => {
+                    this.confirmOpen = false;
                     cancelBtn.removeEventListener('click', onCancelClick);
                     if (confirmed) return;
                     if (onDismiss && !cancelled) onDismiss(); else if (onCancel) onCancel();
@@ -22255,8 +22411,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const typed = (document.getElementById(typedId) || { value: '' }).value.trim();
                 return typed || this.gitTokens.get(gitServerKey(cfg)) || null;
             }
+            /** The message for a failed listing; a refused request made without a token while one is saved (locked) says how to unlock it. */
+            gitListError(err, cfg, token, fallback) {
+                if (!(err instanceof GitSyncError)) return `${fallback}: ${err.message}`;
+                if (err.kind === 'auth' && !token && this.readGitSecrets()[gitServerKey(cfg)]) return `${err.message} A token is saved for this server but locked: sync once (or type the token) to unlock it.`;
+                return err.message;
+            }
             /** Forgets the branch list and file list (they belong to the repository that was typed when they were made). */
             clearGitBrowse() {
+                this.gitListRun = (this.gitListRun || 0) + 1;   // an answer still on its way is dropped
+                this.gitListing = false;
                 const box = document.getElementById('git-browse-list');
                 box.replaceChildren(); box.classList.add('d-none');
                 document.getElementById('git-branch-list').replaceChildren();
@@ -22266,31 +22430,66 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const el = document.getElementById('git-browse-status');
                 el.textContent = text; el.className = `small text-${variant}`;
             }
+            /**
+             * Starts a listing in Settings → Sync. Returns { cfg, token, current() } or null; current() is false once the
+             * answer no longer belongs on screen (another listing started, the server, repository or (withBranch) branch
+             * changed, or Settings closed).
+             */
+            startGitListing(cfg, withBranch) {
+                if (this.gitListing) return null;
+                const run = this.gitListRun = (this.gitListRun || 0) + 1;
+                const key = (c) => c && [c.provider, c.host, c.repo, withBranch ? c.branch : ''].join('|');
+                const k = key(cfg);
+                this.gitListing = true;
+                return {
+                    cfg, token: this.gitListToken(cfg),
+                    current: () => run === this.gitListRun && key(this.gitSettingsTarget()) === k && document.getElementById('modal-settings').classList.contains('show'),
+                    done: () => { if (run === this.gitListRun) this.gitListing = false; }
+                };
+            }
             async listGitBranches() {
                 const cfg = this.gitSettingsTarget();
                 if (!cfg) { this.gitBrowseStatus('Enter the server and the repository first.', 'danger'); return; }
-                if (this.gitListing) return;
-                this.gitListing = true; this.gitBrowseStatus('Listing branches…');
+                const job = this.startGitListing(cfg, false);
+                if (!job) return;
+                this.gitBrowseStatus('Listing branches…');
                 try {
-                    const names = await GitRemote.branches(cfg, this.gitListToken(cfg));
+                    const all = await GitRemote.branches(cfg, job.token);
+                    let truncated = all.truncated;
+                    if (truncated) {   // the default branch may be past the pages listed: always offer it
+                        const def = await GitRemote.defaultBranch(cfg, job.token).catch(() => null);
+                        if (def && !all.includes(def)) all.unshift(def);
+                    }
+                    if (!job.current()) return;
+                    const names = all.filter(n => normalizeGitSync({ ...cfg, branch: n }));   // only names this app can sync to
+                    const skipped = all.length - names.length;
                     const list = document.getElementById('git-branch-list');
                     list.replaceChildren(...names.map(n => { const o = document.createElement('option'); o.value = n; return o; }));
-                    this.gitBrowseStatus(`${names.length} branch${names.length === 1 ? '' : 'es'}: pick one in the Branch field.`, 'success');
+                    const notes = [];
+                    if (truncated) notes.push(`only the first ${names.length} are listed; type the name if yours is missing`);
+                    if (skipped) notes.push(`${skipped} branch${skipped === 1 ? '' : 'es'} with other characters ${skipped === 1 ? 'is' : 'are'} not listed (branch names here may use letters, digits, . _ - and /)`);
+                    this.gitBrowseStatus(`${names.length} branch${names.length === 1 ? '' : 'es'}: pick one in the Branch field.${notes.length ? ` (${notes.join('; ')}.)` : ''}`, 'success');
                     document.getElementById('git-branch').focus();
                 } catch (err) {
-                    this.gitBrowseStatus(err instanceof GitSyncError ? err.message : `Could not list the branches: ${err.message}`, 'danger');
-                } finally { this.gitListing = false; }
+                    if (job.current()) this.gitBrowseStatus(this.gitListError(err, cfg, job.token, 'Could not list the branches'), 'danger');
+                } finally { job.done(); }
             }
             async browseGitFiles() {
                 const cfg = this.gitSettingsTarget();
                 if (!cfg) { this.gitBrowseStatus('Enter the server, the repository and the branch first.', 'danger'); return; }
-                if (this.gitListing) return;
-                this.gitListing = true; this.gitBrowseStatus('Listing folders and files…');
+                const job = this.startGitListing(cfg, true);
+                if (!job) return;
+                this.gitBrowseStatus('Listing folders and files…');
                 const box = document.getElementById('git-browse-list');
                 try {
-                    const tree = await GitRemote.tree(cfg, this.gitListToken(cfg));
-                    const folders = tree.filter(x => x.type === 'tree').map(x => x.path).sort();
-                    const files = tree.filter(x => x.type === 'blob' && /\.json$/i.test(x.path) && !/(^|\/)(package(-lock)?|tsconfig|composer)\.json$/i.test(x.path)).map(x => x.path).sort();
+                    const tree = await GitRemote.tree(cfg, job.token);
+                    if (!job.current()) return;
+                    const usable = (p) => !!normalizeGitSync({ ...cfg, path: p });   // only files this app can sync to
+                    const allFolders = tree.filter(x => x.type === 'tree').map(x => x.path);
+                    const allFiles = tree.filter(x => x.type === 'blob' && /\.json$/i.test(x.path) && !/(^|\/)(package(-lock)?|tsconfig|composer)\.json$/i.test(x.path)).map(x => x.path);
+                    const folders = allFolders.filter(f => usable(`${f}/threat-model.json`)).sort();
+                    const files = allFiles.filter(usable).sort();
+                    const skipped = allFolders.length - folders.length + allFiles.length - files.length;
                     const item = (text, label, onPick, icon) => {
                         const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2 text-break';
                         const i = document.createElement('i'); i.className = `bi ${icon}`; i.setAttribute('aria-hidden', 'true');
@@ -22305,11 +22504,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                         ...folders.map(f => item(`${f}/`, `Folder ${f}: save as ${f}/threat-model.json`, () => setPath(`${f}/threat-model.json`), 'bi-folder')),
                         ...files.map(f => item(f, f, () => setPath(f), 'bi-filetype-json')));
                     box.classList.remove('d-none');
-                    this.gitBrowseStatus(`Branch ${cfg.branch}: ${folders.length} folder${folders.length === 1 ? '' : 's'}, ${files.length} JSON file${files.length === 1 ? '' : 's'}${tree.truncated ? ' (the repository is too large to list completely; type the path if it is missing)' : ''}. Pick a file to sync to it, or a folder to put threat-model.json in it.`);
+                    const skippedNote = skipped ? ` (${skipped} with other characters ${skipped === 1 ? 'is' : 'are'} not listed: names here may use letters, digits, spaces and . _ -)` : '';
+                    this.gitBrowseStatus(`Branch ${cfg.branch}: ${folders.length} folder${folders.length === 1 ? '' : 's'}, ${files.length} JSON file${files.length === 1 ? '' : 's'}${tree.truncated ? ' (the repository is too large to list completely; type the path if it is missing)' : ''}${skippedNote}. Pick a file to sync to it, or a folder to put threat-model.json in it.`);
                 } catch (err) {
+                    if (!job.current()) return;
                     box.classList.add('d-none');
-                    this.gitBrowseStatus(err instanceof GitSyncError ? err.message : `Could not list the files: ${err.message}`, 'danger');
-                } finally { this.gitListing = false; }
+                    this.gitBrowseStatus(this.gitListError(err, cfg, job.token, 'Could not list the files'), 'danger');
+                } finally { job.done(); }
             }
 
             /**
@@ -22327,17 +22528,31 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!input) { say('Enter owner/repository, a GitHub user, or a project address.', 'danger'); return; }
                     if (/^https:\/\//i.test(input)) {
                         let u; try { u = new URL(input); } catch { say('That address is not valid.', 'danger'); return; }
-                        const segs = u.pathname.split('/').filter(Boolean), dash = segs.indexOf('-');
-                        const repoSegs = dash >= 0 ? segs.slice(0, dash) : segs;
-                        if (u.host === 'github.com') target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/') };
-                        else if (dash >= 0 || /(^|\.)gitlab\./i.test(u.host)) target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/') };
-                        else target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), orEnterprise: { provider: 'github', host: `${u.origin}/api/v3`, repo: repoSegs.slice(0, 2).join('/') } };   // asked below
+                        const segs = u.pathname.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { return x; } }), dash = segs.indexOf('-');
+                        // GitHub: <owner>/<repo>[/tree|blob/<branch>/…]; GitLab: <group…>/<project>[/-/tree|blob/<branch>/…]. A clone address ends in .git.
+                        const ghLike = dash < 0 && ['tree', 'blob'].includes(segs[2]);
+                        const repoSegs = (dash >= 0 ? segs.slice(0, dash) : ghLike ? segs.slice(0, 2) : segs).map((x, i, a) => i === a.length - 1 ? x.replace(/\.git$/i, '') : x);
+                        // Everything after tree|blob: the branch name (which may itself contain "/") followed by a folder or file path.
+                        const refPath = dash >= 0 && ['tree', 'blob'].includes(segs[dash + 1]) ? segs.slice(dash + 2) : ghLike ? segs.slice(3) : [];
+                        if (u.host === 'github.com' && repoSegs.length === 1) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: repoSegs[0] };
+                        else if (u.host === 'github.com') target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/'), refPath };
+                        else if (dash >= 0 || /(^|\.)gitlab\./i.test(u.host)) target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), refPath };
+                        else {
+                            target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), refPath };
+                            // Not obviously GitLab: an owner/repository path may be GitHub Enterprise (tried below if GitLab does not know it).
+                            if (repoSegs.length === 2) target.orEnterprise = { provider: 'github', host: `${u.origin}/api/v3`, repo: repoSegs.join('/'), refPath };
+                        }
                     } else if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: input };
                     else if (/^[A-Za-z0-9-]{1,39}$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: input };
                     else { say('Enter owner/repository, a GitHub user, or a project address.', 'danger'); return; }
+                    if (target.user && !/^[A-Za-z0-9-]{1,39}$/.test(target.user)) { say('That GitHub user name is not valid.', 'danger'); return; }
                 }
                 const base = normalizeGitSync({ provider: target.provider, host: target.host, repo: target.repo || 'x/y', branch: target.branch || 'main', path: 'threat-model.json' });
-                if (!base) { say('That repository name is not valid.', 'danger'); return; }
+                if (!base) {
+                    const branchOnly = target.branch && normalizeGitSync({ provider: target.provider, host: target.host, repo: target.repo || 'x/y', branch: 'main', path: 'threat-model.json' });
+                    say(branchOnly ? `The branch name "${target.branch}" has characters this app cannot sync to (it may use letters, digits, . _ - and /).` : 'That repository name is not valid.', 'danger');
+                    return;
+                }
                 const token = this.gitListToken(base, 'git-import-token');
                 const btn = (text, sub, onClick) => {
                     const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action text-break';
@@ -22347,13 +22562,15 @@ Orders DB,down,datastore,App,,,</pre></div>
                     b.addEventListener('click', onClick);
                     return b;
                 };
-                this.gitImportBusy = true; list.replaceChildren(); this.showGitImportError('');
+                const goBtn = document.getElementById('btn-git-import-go');
+                this.gitImportBusy = true; goBtn.disabled = true; list.replaceChildren(); this.showGitImportError('');   // Open waits until Browse is done
                 try {
                     if (target.user) {
                         say(`Listing the repositories of ${target.user}…`);
                         const repos = await GitRemote.userRepos(base, target.user, token);
                         list.replaceChildren(...repos.map(r => btn(r.repo, r.description, () => { this.gitImportBusy = false; this.browseGitRepository({ provider: 'github', host: base.host, repo: r.repo, branch: r.branch }); })));
-                        say(repos.length ? `${repos.length} repositor${repos.length === 1 ? 'y' : 'ies'}: choose one.` : `${target.user} has no public repositories.`, repos.length ? 'muted' : 'warning');
+                        const cut = repos.truncated ? ` Only the first ${repos.length} are listed; type owner/repository for any other.` : '';
+                        say(repos.length ? `${repos.length} repositor${repos.length === 1 ? 'y' : 'ies'}: choose one.${cut}` : `${target.user} has no public repositories.`, repos.length ? 'muted' : 'warning');
                         return;
                     }
                     say(`Looking for threat models in ${base.repo}…`);
@@ -22361,12 +22578,24 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!branch) {
                         try { branch = await GitRemote.defaultBranch(base, token); }
                         catch (err) {
-                            // A self-hosted server that is not GitLab may be GitHub Enterprise: try its API on the same host.
-                            if (!target.orEnterprise || (err instanceof GitSyncError && err.kind === 'ratelimit')) throw err;
+                            // A self-hosted server that is not GitLab may be GitHub Enterprise: when GitLab's API does not know the
+                            // project (404) or does not answer, try GitHub's API on the same host. Any other answer is GitLab's.
+                            if (!target.orEnterprise || !(err instanceof GitSyncError) || !(err.status === 404 || err.kind === 'network')) throw err;
                             this.gitImportBusy = false;
-                            return this.browseGitRepository(target.orEnterprise);
+                            return await this.browseGitRepository(target.orEnterprise);
                         }
                     }
+                    const ref = Array.isArray(target.refPath) ? target.refPath : [];
+                    if (ref.length === 1) branch = ref[0];
+                    else if (ref.length > 1) {
+                        // A branch link: the branch is the longest leading part of the path that names a real branch.
+                        let names; try { names = new Set(await GitRemote.branches(base, token)); } catch { names = new Set(); }   // unknown: first segment
+                        names.add(branch);
+                        let pick = '';
+                        for (let n = ref.length; n >= 1 && !pick; n--) { const c = ref.slice(0, n).join('/'); if (names.has(c)) pick = c; }
+                        branch = pick || ref[0];
+                    }
+                    if (!normalizeGitSync({ ...base, branch })) throw new GitSyncError(`The branch name "${branch}" has characters this app cannot sync to (it may use letters, digits, . _ - and /).`);
                     const cfgFor = (path) => normalizeGitSync({ ...base, branch, path });
                     const tree = await GitRemote.tree({ ...base, branch }, token);
                     const rank = (p) => (/\.threat-tiger\.json$/i.test(p) ? 0 : /(^|\/)threat[-_ ]?model[^/]*\.json$/i.test(p) ? 1 : /threat|model/i.test(p) ? 2 : 3);
@@ -22382,13 +22611,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                             const { session } = normalizeSession(o);
                             found.push({ path, title: toText(session.projectTitle).trim() || path, counts: `${session.elements.length} shapes, ${session.threats.length} threats` });
                             list.appendChild(btn(found[found.length - 1].title, `${path}: ${found[found.length - 1].counts}`, () => this.importFromGit(cfgFor(path))));
-                        } catch (err) { if (err instanceof GitSyncError && ['ratelimit', 'auth', 'network'].includes(err.kind)) throw err; /* not a model */ }
+                        } catch (err) { if (err instanceof GitSyncError && (['ratelimit', 'auth', 'network'].includes(err.kind) || err.status >= 500)) throw err; /* not a model */ }
                     }
-                    const more = json.length > GIT_MODEL_CHECKS ? ` Only the first ${GIT_MODEL_CHECKS} of ${json.length} JSON files were checked; paste a file's link above for any other.` : '';
+                    const more = (json.length > GIT_MODEL_CHECKS ? ` Only the first ${GIT_MODEL_CHECKS} of ${json.length} JSON files were checked; paste a file's link above for any other.` : '')
+                        + (tree.truncated ? ' The repository is too large to list completely; paste a file\'s link above if yours is missing.' : '');
                     say(found.length ? `${found.length} threat model${found.length === 1 ? '' : 's'} in ${base.repo} (${branch}). Click one to open it.${more}` : `No Threat Tiger models found in ${base.repo} (${branch}).${more}`, found.length ? 'muted' : 'warning');
                 } catch (err) {
-                    say(err instanceof GitSyncError ? err.message : `Could not browse the repository: ${err.message}`, 'danger');
-                } finally { this.gitImportBusy = false; }
+                    say(this.gitListError(err, base, token, 'Could not browse the repository'), 'danger');
+                } finally { this.gitImportBusy = false; goBtn.disabled = false; }
             }
 
             readGitTargets() {
@@ -22439,10 +22669,14 @@ Orders DB,down,datastore,App,,,</pre></div>
             async switchGitTarget(cfg) {
                 if (this.gitSyncBusy) return;
                 if (!this.readGitApproved().has(gitApprovalKey(cfg))) { this.openGitSettings(`Allow ${cfg.repo} (${cfg.branch}) ${cfg.path} with Connect before switching to it.`, 'warning'); return; }
+                this.gitSyncBusy = true;   // before the first await: a second switch (or a sync) waits its turn
                 const cur = normalizeGitSync(this.state.gitSync);
                 const st = cur && this.readGitSyncState(cur);
-                const unsynced = !!cur && (!st || st.hash !== await this.gitModelHash(this.state));
+                let unsynced;
+                try { unsynced = !!cur && (!st || st.hash !== await this.gitModelHash(this.state)); }
+                finally { this.gitSyncBusy = false; }
                 const go = async () => {
+                    if (this.gitSyncBusy) return;   // a sync or another switch started while the question was open
                     const btn = document.getElementById('btn-git-sync');
                     this.gitSyncBusy = true; btn.classList.add('syncing'); btn.setAttribute('aria-busy', 'true');
                     try {
@@ -22458,6 +22692,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         this.recordGitTarget(cfg);
                         this.notify(`Switched to ${cfg.repo} (${cfg.branch}) ${cfg.path}. The model you had open is in History.`, 'success');
                     } catch (err) {
+                        if (err instanceof GitSyncError && err.kind === 'auth') this.gitTokens.delete(gitServerKey(cfg));   // as syncWithGit: ask again next time
                         this.notify(err instanceof GitSyncError ? err.message : `Could not switch: ${err.message}`);
                     } finally { this.gitSyncBusy = false; btn.classList.remove('syncing'); btn.removeAttribute('aria-busy'); }
                 };
@@ -22517,6 +22752,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let found = null, readSeq = 0;
                 const reset = () => {
                     found = null; go.disabled = true;
+                    readSeq++;   // a read still running when the dialog is reset (closed, reopened) must not show its result
                     ['diagram-import-found', 'diagram-import-none', 'diagram-import-error'].forEach(id => $(id).classList.add('d-none'));
                     $('diagram-import-filename').textContent = ''; $('diagram-copy-status').textContent = '';
                 };
@@ -22537,12 +22773,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!r.model) { showError(r.reason); return; }
                     found = { ...r, name: file.name };
                     const c = r.counts, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-                    $('diagram-import-found').textContent = `Found a ${r.format} diagram: ${plural(c.components, 'component')}, ${plural(c.zones, 'trust boundary')}`.replace('boundarys', 'boundaries')
+                    $('diagram-import-found').textContent = `Found ${/^[aeiou]/i.test(r.format) ? 'an' : 'a'} ${r.format} diagram: ${plural(c.components, 'component')}, ${plural(c.zones, 'trust boundary')}`.replace('boundarys', 'boundaries')
                         + `, ${plural(c.flows, 'data flow')}${c.threats ? `, ${plural(c.threats, 'threat')}` : ''}${c.pages > 1 ? ` on ${c.pages} pages` : ''}.${r.warnings.length ? ' ' + r.warnings.join(' ') : ''} Importing replaces the current model; it goes to History first.`;
                     $('diagram-import-found').classList.remove('d-none');
                     go.disabled = false;
                 };
                 $('btn-import-diagram').addEventListener('click', () => { reset(); bootstrap.Modal.getOrCreateInstance(modalEl).show(); setTimeout(() => drop.focus(), 200); });
+                modalEl.addEventListener('hidden.bs.modal', reset);
                 drop.addEventListener('click', () => fileInput.click());
                 drop.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fileInput.click(); } });
                 drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('border-primary'); });
@@ -22567,6 +22804,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 go.addEventListener('click', () => {
                     if (!found) return;
                     const f = found;
+                    found = null; go.disabled = true;   // a double click imports once
                     bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                     this.importWorkspaceJsonText(JSON.stringify(f.model), f.name);
                 });
@@ -23571,6 +23809,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         .catch(e3 => console.warn('[ThreatTiger] Recovered data not saved to History', e3));
                 }
                 this.state = new ThreatModelSession();
+                if (this.undoBaseline !== undefined) this.resetUndoHistory();   // undo must never bring the broken model back
                 this.notify('Your saved model could not be opened, so a blank model was started. The old data was kept aside.', 'danger', {
                     label: 'Download old data', sticky: true,
                     onClick: () => {
