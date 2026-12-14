@@ -372,3 +372,13 @@ test('the icon picker fits a 375 px screen', async ({ page }) => {
   expect(box.x + box.width).toBeLessThanOrEqual(375);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('changing a Threat Modelling component to an infrastructure node gives it back its status check', async ({ page }) => {
+  await open(page, model((m) => { m.elements[0].placedFrom = 'threat'; }));
+  const r = await page.evaluate(() => {
+    app.changeNodeType('n-api', 'infrastructure');
+    const e = app.state.elements.find((x) => x.id === 'n-api');
+    return { placedFrom: e.placedFrom, checkable: liveCheckable(e) };
+  });
+  expect(r).toEqual({ placedFrom: undefined, checkable: true });
+});
