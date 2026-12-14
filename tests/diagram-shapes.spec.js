@@ -275,7 +275,7 @@ test('the Type dropdown offers the diagram shapes in their own groups and switch
   await setup(page, [shape('bpmn_task', 0, { width: 160, height: 80 })]);
   await page.evaluate(() => app.handleElementSelectionEvent('s-bpmn_task'));
   const groups = await page.locator('#props-node-type optgroup').evaluateAll((g) => g.map((x) => x.label));
-  expect(groups).toEqual(['Threat modelling', 'Flowchart', 'C4 model', 'UML', 'BPMN', 'Entity-relationship']);
+  expect(groups).toEqual(['Threat modelling', 'Flowchart', 'C4 model', 'UML', 'BPMN', 'Entity-relationship', 'Mind map']);
   expect(await page.locator('#props-node-type optgroup[label="Flowchart"] option').evaluateAll((o) => o.every((x) => x.value.startsWith('fc_')))).toBe(true);
   await page.locator('#props-node-type').selectOption('bpmn_gateway_inclusive');
   expect(await page.evaluate(() => app.state.elements[0].type)).toBe('bpmn_gateway_inclusive');
