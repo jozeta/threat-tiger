@@ -224,7 +224,7 @@ The Activity Log tab is hidden in every built-in profile; show it with **☰ →
 
 ### Live status: colour the diagram from real data
 
-Shapes and lines behave as usual until you tick **Status check** in Properties; then the status options appear. Attack-tree shapes, activity steps and tables have no status check.
+Shapes and lines behave as usual until you tick **Status check** in Properties; then the status options appear. Components placed from the Threat Modelling palette section, attack-tree shapes, activity steps and tables have no status check (processes, data stores and external entities added as Ready-made nodes, from a status file or by import keep it).
 
 1. **A Google Sheet:** put the names in one column and their status in the column to the right, for example `Service | Status | Latency` with rows like `API | up | 120`. Share the sheet as *Anyone with the link can view* and copy its link. In **☰ → Settings… → Live status**, click **Add a source**, choose *Google Sheet or CSV* and paste the link. Use the share link, not a *Publish to web* link: those redirect, and redirects are not followed. Optionally choose the name and value columns by header, letter or number.
 2. **A JSON feed:** add a *JSON* source with an `https://` address that returns `[{"name":"API","status":"up","latency":120}]` or `{"API":"up"}`. Other field names and a path such as `data.services` can be set.

@@ -3,7 +3,7 @@
 // status ("only while up") with its speed, and the searchable status rule icon picker.
 // The status source is a fake file on the app's own site (no host approval, no network beyond the test server).
 const { test } = require('@playwright/test');
-const { expect, openApp, downloadText, trackPageErrors } = require('./helpers');
+const { expect, openApp, downloadText, importJson, trackPageErrors } = require('./helpers');
 
 const SOURCE = { id: 'src-local', name: 'Local', kind: 'csv', url: 'tt-fake/status.csv' };
 const RULES = [{ when: 'eq', value: 'up', fill: '#198754', stroke: '#198754' }, { when: 'eq', value: 'down', fill: '#dc3545', stroke: '#dc3545', label: 'DOWN' }];
@@ -97,6 +97,96 @@ test('an old model: stored liveStatus on attack and text items is kept in the fi
   const el = (id) => json.elements.find((e) => e.id === id);
   expect(el('n-step').liveStatus).toMatchObject({ enabled: true, check: { key: 'Phish' } });
   expect(el('n-act').liveStatus).toMatchObject({ enabled: true, check: { key: 'Step one' } });
+});
+
+// ── 1b. Components placed from the Threat Modelling section have no status check ────
+
+/** Drags a palette item onto the canvas with synthetic drag events (same DataTransfer for start and drop). */
+async function dragFromPalette(page, palId) {
+  await page.evaluate((pid) => {
+    const src = document.getElementById(pid), dt = new DataTransfer();
+    src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const r = app.dom.svg.getBoundingClientRect(), x = r.left + 500, y = r.top + 600;
+    app.dom.svg.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+    app.dom.svg.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+  }, palId);
+}
+const lastEl = (page) => page.evaluate(() => JSON.parse(JSON.stringify(app.state.elements[app.state.elements.length - 1])));
+
+test('placing from the Threat Modelling section (click, keyboard, drag) records placedFrom and hides the status check', async ({ page }) => {
+  await open(page, model());
+  const box = page.locator('#box-props-live-status');
+  await page.click('#pal-process');
+  let el = await lastEl(page);
+  expect(el.type).toBe('process');
+  expect(el.placedFrom).toBe('threat');
+  await expect(box).toBeHidden();
+  await page.locator('#pal-datastore').focus();
+  await page.keyboard.press('Enter');
+  el = await lastEl(page);
+  expect([el.type, el.placedFrom]).toEqual(['datastore', 'threat']);
+  await expect(box).toBeHidden();
+  await dragFromPalette(page, 'pal-interactor');
+  el = await lastEl(page);
+  expect([el.type, el.placedFrom]).toEqual(['interactor', 'threat']);
+  await expect(box).toBeHidden();
+  expect(await page.evaluate((x) => liveCheckable(x), el)).toBe(false);
+  // The Security Controls section stays for them.
+  await expect(page.locator('#box-props-security')).toBeVisible();
+  // The same types placed another way keep their check: an existing model component, a Ready-made node, a status-file shape.
+  await selectEl(page, 'n-api');
+  await expect(box).toBeVisible();
+  const other = await page.evaluate(() => {
+    const id = app.addReadyNode(READY_NODES.find((n) => n.type === 'process').id, 300, 700);
+    const e = app.state.elements.find((x) => x.id === id);
+    return { placedFrom: e.placedFrom, checkable: liveCheckable(e) };
+  });
+  expect(other).toEqual({ placedFrom: undefined, checkable: true });
+  await expect(box).toBeVisible();
+});
+
+test('placedFrom is validated, saved, exported, round-trips and is kept by duplicate and paste', async ({ page }) => {
+  await open(page, model((m) => {
+    m.elements[0].placedFrom = 'threat';
+    m.elements[1].placedFrom = 'attack';
+    m.elements[4].placedFrom = { x: '<img src=x>' };
+  }));
+  const r = await page.evaluate(() => app.state.elements.map((e) => [e.id, e.placedFrom]));
+  expect(Object.fromEntries(r)).toEqual({ 'n-api': 'threat', 'n-db': undefined, 'n-step': undefined, 'n-act': undefined, 'n-gw': undefined });
+  const json = JSON.parse(await downloadText(page, '#btn-export'));
+  expect(json.elements.find((e) => e.id === 'n-api').placedFrom).toBe('threat');
+  expect('placedFrom' in json.elements.find((e) => e.id === 'n-db')).toBe(false);
+  // Import of the export keeps it; so does a reload from the saved session.
+  await importJson(page, JSON.stringify(json));
+  expect(await page.evaluate(() => app.state.elements.find((e) => e.id === 'n-api').placedFrom)).toBe('threat');
+  await page.evaluate(() => app.saveSessionToLocalStorage());
+  await page.reload();
+  await page.waitForFunction(() => window.app && window.app.state);
+  expect(await page.evaluate(() => app.state.elements.find((e) => e.id === 'n-api').placedFrom)).toBe('threat');
+  await page.evaluate(() => { app.state.selectedElementIds = ['n-api']; app.duplicateSelection(); });
+  const dup = await lastEl(page);
+  expect(dup.id).not.toBe('n-api');
+  expect(dup.placedFrom).toBe('threat');
+  // Changing the type to a flowchart shape drops the origin (it is no longer a threat modelling component).
+  const changed = await page.evaluate(() => { app.changeNodeType('n-api', 'datastore'); const a = app.state.elements.find((e) => e.id === 'n-api').placedFrom; app.changeNodeType('n-api', 'fc_process'); return [a, app.state.elements.find((e) => e.id === 'n-api').placedFrom]; });
+  expect(changed).toEqual(['threat', undefined]);
+});
+
+test('a stored liveStatus on a component placed from Threat Modelling is kept but never evaluated or coloured', async ({ page }) => {
+  await fakeSource(page, 'name,status\nAPI,down\nDB,down\n');
+  await open(page, model((m) => {
+    m.elements[0].liveStatus = check('API');
+    m.elements[1].liveStatus = check('DB');
+    m.elements[1].placedFrom = 'threat';
+  }));
+  await liveOnAndRefresh(page);
+  await expect(ind(page, 'n-api')).toHaveCount(1);   // the control: no placedFrom, checked as before
+  await expect(ind(page, 'n-db')).toHaveCount(0);
+  const r = await page.evaluate(() => ({ items: app.liveItems().map((i) => i.id), db: app.liveLookFor(app.liveItemById('n-db')) }));
+  expect(r.items).toEqual(['n-api']);
+  expect(r.db).toBeNull();
+  const json = JSON.parse(await downloadText(page, '#btn-export'));
+  expect(json.elements.find((e) => e.id === 'n-db').liveStatus).toMatchObject({ enabled: true, check: { key: 'DB' } });
 });
 
 // ── 2. No Security Controls Configuration on attack shapes ──────────────────────────

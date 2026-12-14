@@ -17,7 +17,7 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ### Changed
 
-*   **Status check only where it fits:** attack-tree shapes, activity steps and tables no longer offer a status check, and attack-tree shapes no longer have Security Controls switches. Settings already stored on them are kept in the file but ignored.
+*   **Status check only where it fits:** components placed from the Threat Modelling palette section (recorded as `placedFrom: "threat"` in the model; the same types added as Ready-made nodes, from a status file or by import keep their check), attack-tree shapes, activity steps and tables no longer offer a status check, and attack-tree shapes no longer have Security Controls switches. Settings already stored on them are kept in the file but ignored.
 *   **Legend:** 3D shapes are drawn lower, about 60% of the previous height.
 
 ## 1.26.1

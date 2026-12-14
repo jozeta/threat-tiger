@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zTPHtidvMCEFm8PjtcjCKOPgznV7wQ7TjTErdA1ZnlY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ImTEPJhwSezDsjE12qtanlJ6ZM0Hnb40eGT70GG7Kiw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -5752,7 +5752,7 @@
     </table></div>
     <h4>2. Turn it on for a shape or line</h4>
     <p>Select it and tick <span class="tt-help-ui">Status check</span> in Properties (until then nothing changes). Pick the source or check; for a source, the <em>Row name</em> defaults to the shape’s name.</p>
-    <p>Status checks are for components and data flows. Items placed only from <em>Threat Modeling</em> (trust zones and boundary lines), <em>Attack Paths &amp; Trees</em> and <em>Text Items</em> have no Status check; a check stored on one in an older model stays in the file but is not run or drawn. On a data flow the section also repeats its <span class="tt-help-ui">Traffic animation</span> (Off, Always, <em>Only while up</em>) and speed: <em>Only while up</em> moves only while the flow’s status is up (up, ok, online, healthy, resolves or a 2xx/3xx code) and stays still when it is down, has no data or Live status is off.</p>
+    <p>Status checks are for components and data flows. Anything placed from the <em>Threat Modeling</em> palette section (processes, data stores, external entities, trust zones and boundary lines) and items from <em>Attack Paths &amp; Trees</em> and <em>Text Items</em> have no Status check; the same component types added as Ready-made nodes, built from a status file or imported keep it. A check stored on one of them in an older model stays in the file but is not run or drawn. On a data flow the section also repeats its <span class="tt-help-ui">Traffic animation</span> (Off, Always, <em>Only while up</em>) and speed: <em>Only while up</em> moves only while the flow’s status is up (up, ok, online, healthy, resolves or a 2xx/3xx code) and stays still when it is down, has no data or Live status is off.</p>
     <p>A rule’s icon is a button: it opens a grid of every Bootstrap icon with a search field, the common status icons first and <em>No icon</em>. Use the arrow keys to move, Enter to choose and Escape to close. An icon name this version doesn’t know is shown as <span class="live-rule-icon-unknown" aria-hidden="true">?</span> and kept until you choose another.</p>
     <h4>3. Write the rules</h4>
     <figure class="tt-help-fig">
@@ -8152,6 +8152,8 @@ Orders DB,down,datastore,App,,,</pre></div>
         // Ready-made nodes (Palette → Data Nodes & Icons): normal components with a preset name, icon and subtypes.
         // The subtypes travel as stencilTags, so the tailored threats stay when the node is renamed.
         const READY_NODE_DRAG_TYPE = 'application/x-threat-tiger-ready-node';
+        const PALETTE_ORIGIN_DRAG_TYPE = 'application/x-threat-tiger-palette-origin';   // set when dragging from the Threat Modelling section
+        const PLACED_FROM_THREAT = 'threat';   // the only allowed placedFrom value (see liveCheckable)
         const READY_NODE_GROUPS = [['network', 'Network'], ['security', 'Security tooling'], ['platform', 'Platforms & devices']];
         const READY_NODES = [
             // [id, group, short label, type, icon, name, subtypes]
@@ -8283,6 +8285,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (Array.isArray(raw.stencilTags)) el.stencilTags = raw.stencilTags.map(toText).filter(t => Object.prototype.hasOwnProperty.call(SUBTYPE_LABELS, t)).slice(0, 6);
             if (TT_DECOR_TYPES.includes(el.type)) normalizeDecorElement(el, raw);   // table and lane containers
             normalizeNodeDisplay(el, raw);   // display: card / icon / badge, badge colours
+            if (el.placedFrom !== PLACED_FROM_THREAT) delete el.placedFrom;   // origin: placed from the Threat Modelling palette section (1.27)
             delete el.liveStatus; if (liveStorable(el)) { const ls = normalizeLiveStatus(raw.liveStatus); if (ls) el.liveStatus = ls; }   // live status check
             return el;
         }
@@ -9492,9 +9495,16 @@ Orders DB,down,datastore,App,,,</pre></div>
             liveOffTypeSet = new Set([...only].filter(t => !elsewhere.has(t)));
             return liveOffTypeSet;
         }
+        // Components placed from the Threat Modelling palette section carry placedFrom: 'threat' and get no status check,
+        // whatever their type; the same types placed another way (Ready-made nodes, status files, import) keep it.
+        /** Extra fields for an element placed from the palette item `node`: the origin when it is in the Threat Modelling section. */
+        function paletteOrigin(node) {
+            const top = node && node.closest && node.closest('#paletteAccordion > [data-palette-group]');
+            return top && top.dataset.paletteGroup === PLACED_FROM_THREAT ? { placedFrom: PLACED_FROM_THREAT } : null;
+        }
         /** Is the item's status check evaluated and drawn? A stored check on another item is kept in the model but ignored. */
         function liveCheckable(item) {
-            return liveStorable(item) && (!item.type || !liveOffTypes().has(item.type));
+            return liveStorable(item) && (!item.type || (!liveOffTypes().has(item.type) && item.placedFrom !== PLACED_FROM_THREAT));
         }
         /** Dark or white text for a #rrggbb background. */
         function liveInk(hex) {
@@ -12061,9 +12071,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const el = document.getElementById(id);
                     if (el) {
                         el.setAttribute('draggable', 'true');
-                        el.addEventListener('click', (ev) => { if (ev.detail > 1) return; this.instantiateNewCanvasElementNode(ev.currentTarget.getAttribute('data-type')); });   // the 2nd click of a double-click adds nothing
+                        el.addEventListener('click', (ev) => { if (ev.detail > 1) return; this.instantiateNewCanvasElementNode(ev.currentTarget.getAttribute('data-type'), null, null, paletteOrigin(ev.currentTarget)); });   // the 2nd click of a double-click adds nothing
                         el.addEventListener('dragstart', (ev) => {
                             ev.dataTransfer.setData('text/plain', ev.currentTarget.getAttribute('data-type'));
+                            if (paletteOrigin(ev.currentTarget)) ev.dataTransfer.setData(PALETTE_ORIGIN_DRAG_TYPE, PLACED_FROM_THREAT);
                             ev.dataTransfer.effectAllowed = 'copy';
                         });
                     }
@@ -12672,7 +12683,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (ready) { this.addReadyNode(ready, coords.x, coords.y); return; }   // an id not in READY_NODES adds nothing
                     const type = ev.dataTransfer.getData('text/plain');
                     // Only palette items: text dragged in from elsewhere (another page, a file) is not a shape type.
-                    if (ELEMENT_TYPES.has(type)) this.instantiateNewCanvasElementNode(type, coords.x, coords.y);
+                    const origin = ev.dataTransfer.getData(PALETTE_ORIGIN_DRAG_TYPE) === PLACED_FROM_THREAT ? { placedFrom: PLACED_FROM_THREAT } : null;
+                    if (ELEMENT_TYPES.has(type)) this.instantiateNewCanvasElementNode(type, coords.x, coords.y, origin);
                 });
 
                 // Escape cancels a drag, resize or bend: keep the shapes and flows as they were at the press (before any handler changes them).
@@ -17203,6 +17215,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 ['secProps', 'icon', 'iconColor', 'fcFillColor', 'fcStrokeColor', 'fcStrokeWidth', 'width', 'height', 'stencilTags'].forEach(k => delete el[k]);   // a new type: the stencil's kinds no longer apply
                 Object.assign(el, JSON.parse(JSON.stringify(def.props)));
                 el.type = newType;
+                if (!MODEL_NODE_TYPES[newType]) delete el.placedFrom;   // no longer a threat modelling component
                 if (el.secProps) Object.keys(el.secProps).forEach(k => { if (k in oldSec) el.secProps[k] = oldSec[k]; });
                 if (customIcon && 'icon' in def.props) el.icon = oldIcon;
                 el.x = this.snapValue(cx - def.width / 2); el.y = this.snapValue(cy - def.height / 2);
