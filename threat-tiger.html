@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Zo4yMkMDsaH9LEai9SeJfsLs+llqTOcbOhQesKwMezg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -318,7 +318,18 @@
         .live-status-ind circle:first-of-type { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
         #props-live-rules .live-rule-when { width: auto; flex: 1 1 8rem; min-width: 7rem; }
         #props-live-rules .live-rule-value { flex: 1 1 6rem; min-width: 5rem; width: auto; }
-        #props-live-rules .live-rule-icon, #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
+        #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
+        /* Status rule icon picker (1.27): a button on the rule, a searchable grid of the vendored Bootstrap Icons on document.body */
+        #props-live-rules .live-rule-icon-btn { min-width: 2.4rem; height: 1.8rem; padding: 0 .4rem; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; }
+        .live-rule-icon-unknown { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; border: 1px dashed currentColor; border-radius: 3px; font-size: .7rem; font-weight: 700; }
+        .live-icon-picker { position: fixed; z-index: 2000; display: flex; flex-direction: column; color: #212529; }
+        .live-icon-picker[hidden] { display: none; }
+        .live-icon-picker .live-icon-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+        .live-icon-picker .live-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; margin-bottom: .5rem; }
+        .live-icon-picker .live-icon-cell { min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 1.15rem; color: inherit; padding: 0; }
+        .live-icon-picker .live-icon-cell:hover, .live-icon-picker .live-icon-cell:focus-visible { border-color: #0d6efd; background: #e7f1ff; outline: none; }
+        .live-icon-picker .live-icon-cell[aria-pressed="true"] { border-color: #198754; background: #d1e7dd; }
+        .live-icon-picker .live-icon-cell[hidden] { display: none; }
         #props-live-rules .live-rule-btn { padding: 0 .4rem; }
         #props-live-rules .form-control-color { width: 2.2rem; height: 1.8rem; padding: .1rem; }
         .live-interval-input { width: 7rem; }
@@ -3367,7 +3378,14 @@
                                         </select>
                                     </div>
                                 </div>
-                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View.</div>
+                                <div class="mt-2">
+                                    <label class="extra-small text-muted fw-bold mb-1" for="props-flow-traffic-when">Animate</label>
+                                    <select class="form-select form-select-sm shadow-none" id="props-flow-traffic-when">
+                                        <option value="always">Always</option>
+                                        <option value="up">Only while the status is up</option>
+                                    </select>
+                                </div>
+                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the status is up</em> needs a status check on the flow and Live status on.</div>
                             </div>
                             <!-- ── end traffic animation ── -->
 
@@ -3820,6 +3838,24 @@
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" role="switch" id="props-live-enabled" aria-controls="props-live-details">
                                     <label class="form-check-label small fw-bold text-dark" for="props-live-enabled"><i class="bi bi-activity me-1 text-primary" aria-hidden="true"></i>Status check</label><button type="button" class="tt-help-link" data-help-open="live-status" aria-label="Help: Live status" title="Help: Live status"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
+                                </div>
+                                <div id="box-props-live-anim" class="row g-2 mt-1 d-none">
+                                    <div class="col-7">
+                                        <label class="form-label extra-small text-muted fw-bold mb-1" for="props-live-anim">Traffic animation</label>
+                                        <select class="form-select form-select-sm shadow-none" id="props-live-anim">
+                                            <option value="off">Off</option>
+                                            <option value="always">Always</option>
+                                            <option value="up">Only while up</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label extra-small text-muted fw-bold mb-1" for="props-live-anim-speed">Speed</label>
+                                        <select class="form-select form-select-sm shadow-none" id="props-live-anim-speed">
+                                            <option value="slow">Slow</option>
+                                            <option value="normal">Normal</option>
+                                            <option value="fast">Fast</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div id="props-live-details" class="d-none mt-2">
                                     <div class="mb-2">
@@ -5704,6 +5740,8 @@
     </table></div>
     <h4>2. Turn it on for a shape or line</h4>
     <p>Select it and tick <span class="tt-help-ui">Status check</span> in Properties (until then nothing changes). Pick the source or check; for a source, the <em>Row name</em> defaults to the shape’s name.</p>
+    <p>Status checks are for components and data flows. Items placed only from <em>Threat Modeling</em> (trust zones and boundary lines), <em>Attack Paths &amp; Trees</em> and <em>Text Items</em> have no Status check; a check stored on one in an older model stays in the file but is not run or drawn. On a data flow the section also repeats its <span class="tt-help-ui">Traffic animation</span> (Off, Always, <em>Only while up</em>) and speed: <em>Only while up</em> moves only while the flow’s status is up (up, ok, online, healthy, resolves or a 2xx/3xx code) and stays still when it is down, has no data or Live status is off.</p>
+    <p>A rule’s icon is a button: it opens a grid of every Bootstrap icon with a search field, the common status icons first and <em>No icon</em>. Use the arrow keys to move, Enter to choose and Escape to close. An icon name this version doesn’t know is shown as <span class="live-rule-icon-unknown" aria-hidden="true">?</span> and kept until you choose another.</p>
     <h4>3. Write the rules</h4>
     <figure class="tt-help-fig">
         <svg viewBox="0 0 760 230" role="img" aria-labelledby="help-ill-rules-t help-ill-rules-d">
@@ -5834,7 +5872,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 <section class="tt-help-section" id="help-traffic" aria-labelledby="help-h-traffic">
     <div class="tt-help-kicker">Live data</div>
     <h3 id="help-h-traffic" tabindex="-1"><i class="bi bi-three-dots" aria-hidden="true"></i>Traffic animation</h3>
-    <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast) and a <strong>Style</strong> (moving dashes or moving dots). Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
+    <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast: half, normal and double speed), a <strong>Style</strong> (moving dashes or moving dots) and when to <strong>Animate</strong>: always, or only while the flow’s live status is up (see Live status). Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
     <p>☰ → View → Canvas → <em>Animate traffic</em> pauses every animation (remembered in this browser), and with <em>reduce motion</em> set in your system the lines stay still. PNG exports and printouts show the plain diagram.</p>
 </section>
 
@@ -6472,6 +6510,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             at_choke:          { label: 'Choke point',          name: 'Choke point',    w: 100, h: 56,  fill: '#fef9c3', stroke: '#a16207' },
         };
         const ATTACK_SHAPE_TYPES = Object.keys(ATTACK_SHAPE_DEFAULTS);
+        /** An element's security switches as the analysis sees them: attack shapes have none (1.27; stored values are kept but ignored). */
+        function elementSecProps(e) { return e && e.secProps && !ATTACK_SHAPE_TYPES.includes(e.type) ? e.secProps : null; }
         // The 14 MITRE ATT&CK Enterprise tactics in matrix order; an attack step stores the tactic ID.
         const ATTACK_TACTICS = [['TA0043', 'Reconnaissance'], ['TA0042', 'Resource Development'], ['TA0001', 'Initial Access'], ['TA0002', 'Execution'],
             ['TA0003', 'Persistence'], ['TA0004', 'Privilege Escalation'], ['TA0005', 'Defense Evasion'], ['TA0006', 'Credential Access'], ['TA0007', 'Discovery'],
@@ -6793,13 +6833,18 @@ Orders DB,down,datastore,App,,,</pre></div>
         // the user's bend points, and enters the target straight into the anchor's side.
         const CURVE_STYLES = ['smooth', 'sharp', 'orthogonal'];
         // ── traffic animation: model values ──
-        // A data flow's optional `traffic: { on, speed, style }`; only these enums are kept from an imported model.
+        // A data flow's optional `traffic: { on, speed, style, when? }`; only these enums are kept from an imported model.
+        // Speeds are 0.5x / 1x / 2x. when: 'up' (1.27) animates only while the flow's live status is up; absent = always.
         const TRAFFIC_SPEEDS = ['slow', 'normal', 'fast'];
         const TRAFFIC_STYLES = ['dashes', 'dots'];
         function normalizeTraffic(raw) {
             if (!isPlainObject(raw)) return null;
-            return { on: raw.on === true, speed: TRAFFIC_SPEEDS.includes(raw.speed) ? raw.speed : 'normal', style: TRAFFIC_STYLES.includes(raw.style) ? raw.style : 'dashes' };
+            const t = { on: raw.on === true, speed: TRAFFIC_SPEEDS.includes(raw.speed) ? raw.speed : 'normal', style: TRAFFIC_STYLES.includes(raw.style) ? raw.style : 'dashes' };
+            if (raw.when === 'up') t.when = 'up';
+            return t;
         }
+        /** The animation choice shown in Properties: 'off', 'always' or 'up'. */
+        function trafficMode(t) { return !t || !t.on ? 'off' : (t.when === 'up' ? 'up' : 'always'); }
         // ── end traffic animation: model values ──
         const ELBOW_STUB = 20, ELBOW_DETOUR = 40;
         const SIDE_DIRS = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -8200,7 +8245,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (Array.isArray(raw.stencilTags)) el.stencilTags = raw.stencilTags.map(toText).filter(t => Object.prototype.hasOwnProperty.call(SUBTYPE_LABELS, t)).slice(0, 6);
             if (TT_DECOR_TYPES.includes(el.type)) normalizeDecorElement(el, raw);   // table and lane containers
             normalizeNodeDisplay(el, raw);   // display: card / icon / badge, badge colours
-            delete el.liveStatus; if (liveCheckable(el)) { const ls = normalizeLiveStatus(raw.liveStatus); if (ls) el.liveStatus = ls; }   // live status check
+            delete el.liveStatus; if (liveStorable(el)) { const ls = normalizeLiveStatus(raw.liveStatus); if (ls) el.liveStatus = ls; }   // live status check
             return el;
         }
 
@@ -9107,6 +9152,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             const rules = (Array.isArray(raw.rules) ? raw.rules : []).map(normalizeLiveRule).filter(Boolean).slice(0, LIVE_LIMITS.rules);
             return { enabled: raw.enabled === true, check, rules };
         }
+        // The status rule icons listed first in the icon picker ("Common").
+        const LIVE_ICON_COMMON = ['bi-check-circle-fill', 'bi-x-octagon-fill', 'bi-exclamation-triangle-fill', 'bi-hourglass-split', 'bi-wifi-off', 'bi-cloud-slash', 'bi-lightning-fill', 'bi-tools', 'bi-shield-exclamation', 'bi-question-circle'];
         /** Default rules when a check is switched on: green / amber / red. */
         function liveDefaultRules(kind, isFlow) {
             const red = '#dc3545', amber = '#ffc107', green = '#198754';
@@ -9249,10 +9296,32 @@ Orders DB,down,datastore,App,,,</pre></div>
             return null;
         }
         /** Shapes and flows that can have a status check (not zones, boundary lines, swimlanes, text or containers). */
-        function liveCheckable(item) {
+        /** May the item carry a status check in the model? (Flows and shapes, not zones, boundary lines, text or containers.) */
+        function liveStorable(item) {
             if (!item) return false;
             if (!item.type) return true;   // a flow
             return !['boundary', 'boundary_line', 'swimlane', 'textbox', 'headline'].includes(item.type) && !TT_DECOR_TYPES.includes(item.type);
+        }
+        // Palette sections whose items get no status check (1.27): Threat Modelling, Attack Paths & Trees and Text Items.
+        // A type counts only when every palette entry that places it is in these sections: process, datastore and
+        // interactor are also Ready-made nodes and status-file shapes, so they keep their check.
+        const LIVE_OFF_PALETTE_GROUPS = ['threat', 'attack', 'text'];
+        let liveOffTypeSet = null;
+        /** The types without a status check, read once from the palette (#paletteAccordion [data-type]) and READY_NODES. */
+        function liveOffTypes() {
+            if (liveOffTypeSet) return liveOffTypeSet;
+            const only = new Set(), elsewhere = new Set([...READY_NODES.map(n => n.type), ...Object.keys(STATUS_FILE_ICONS)]);
+            document.querySelectorAll('#paletteAccordion [data-type]').forEach(n => {
+                const top = n.closest('#paletteAccordion > [data-palette-group]');
+                (top && LIVE_OFF_PALETTE_GROUPS.includes(top.dataset.paletteGroup) ? only : elsewhere).add(n.dataset.type);
+            });
+            ATTACK_SHAPE_TYPES.forEach(t => { if (!elsewhere.has(t)) only.add(t); });   // also when the palette is not in the page
+            liveOffTypeSet = new Set([...only].filter(t => !elsewhere.has(t)));
+            return liveOffTypeSet;
+        }
+        /** Is the item's status check evaluated and drawn? A stored check on another item is kept in the model but ignored. */
+        function liveCheckable(item) {
+            return liveStorable(item) && (!item.type || !liveOffTypes().has(item.type));
         }
         /** Dark or white text for a #rrggbb background. */
         function liveInk(hex) {
@@ -11245,7 +11314,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const hostEl = connectedNode || (connectedFlow ? nodeById.get(connectedFlow.sourceId) : null);
                     const hostPage = (this.state.pages || []).length > 1 && hostEl ? this.pageById(hostEl.pageId) : null;
                     const componentName = (connectedNode ? connectedNode.name : (connectedFlow ? connectedFlow.name : 'Unknown')) + (hostPage ? ` (${hostPage.name})` : '');
-                    const isCrownJewel = connectedNode && connectedNode.secProps && connectedNode.secProps.isCrownJewel === 'true';
+                    const isCrownJewel = !!elementSecProps(connectedNode) && connectedNode.secProps.isCrownJewel === 'true';
 
                     const strideKey = t.category ? t.category.charAt(0).toUpperCase() : 'S';
                     const strideColor = strideColors[strideKey] || '#6c757d';
@@ -14483,6 +14552,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!box || !this.live) return;
                 const item = this.liveSelectedItem();
                 box.classList.toggle('d-none', !item);
+                if (this.liveIconPick && (!item || item.id !== this.liveIconPick.itemId || !(item.liveStatus && item.liveStatus.enabled))) this.closeLiveIconPicker(false);   // another item: the icon picker closes
                 if (!item) return;
                 const ls = item.liveStatus, on = !!(ls && ls.enabled), isFlow = !item.type;
                 $('props-live-enabled').checked = on;
@@ -14567,15 +14637,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     };
                     if (!isFlow) fx.append(colour('fill', 'Fill'));
                     fx.append(colour('stroke', isFlow ? 'Line' : 'Border'));
-                    if (!isFlow) {
-                        const iconWrap = field('span', 'd-flex align-items-center gap-1');
-                        const prev = field('i', `bi ${safeIcon(r.icon, 'bi-dash')} live-rule-icon-preview`, { 'aria-hidden': 'true' });
-                        const icon = field('input', 'form-control form-control-sm shadow-none live-rule-icon', { type: 'text', maxlength: '60', list: 'live-icon-options', placeholder: 'icon: bi-…', 'aria-label': `Rule ${i + 1}: icon (Bootstrap icon name, optional)`, spellcheck: 'false' });
-                        icon.value = r.icon || '';
-                        icon.addEventListener('change', () => { const t = icon.value.trim(); const ok = safeIcon(t.startsWith('bi-') ? t : (t ? `bi-${t}` : ''), ''); if (t && !ok) { icon.classList.add('is-invalid'); return; } set({ icon: ok || undefined }); });
-                        iconWrap.append(prev, icon);
-                        fx.append(iconWrap);
-                    }
+                    if (!isFlow) fx.append(this.liveRuleIconButton(r, i, field));   // icon picker (1.27)
                     const label = field('input', 'form-control form-control-sm shadow-none live-rule-label', { type: 'text', maxlength: String(LIVE_LIMITS.label), placeholder: 'label (optional)', 'aria-label': `Rule ${i + 1}: label shown on the canvas (optional)` });
                     label.value = r.label || '';
                     label.addEventListener('change', () => set({ label: label.value.trim() || undefined }));
@@ -14584,14 +14646,189 @@ Orders DB,down,datastore,App,,,</pre></div>
                     return li;
                 });
                 list.replaceChildren(...rows);
-                if (!document.getElementById('live-icon-options')) {
-                    const dl = document.createElement('datalist'); dl.id = 'live-icon-options';
-                    ['bi-check-circle-fill', 'bi-x-octagon-fill', 'bi-exclamation-triangle-fill', 'bi-hourglass-split', 'bi-wifi-off', 'bi-cloud-slash', 'bi-lightning-fill', 'bi-tools', 'bi-shield-exclamation', 'bi-question-circle'].forEach(v => { const o = document.createElement('option'); o.value = v; dl.append(o); });
-                    document.body.append(dl);
-                }
                 document.getElementById('btn-live-add-rule').disabled = rules.length >= LIVE_LIMITS.rules;
                 if (focus) { const n = list.querySelector(`.live-rule-row[data-index="${focus.i}"] .${focus.cls}`); if (n && !n.disabled) n.focus({ preventScroll: true }); }
             }
+
+            // ── Status rule icon picker (1.27) ──
+            // The rule's icon is a button showing the chosen icon; it opens #live-icon-picker (on document.body, built on
+            // first use): a search field, "No icon", the common icons and every icon of the vendored Bootstrap Icons, read
+            // from its stylesheet (bootstrapIconNames). Arrow keys move in the grid, Enter chooses, Escape closes and returns
+            // focus. A stored name that is not in the set shows a placeholder and is kept until another icon is chosen.
+
+            /** Every icon name (bi-…) of the vendored Bootstrap Icons stylesheet, read once; [] when it can't be read (file://). */
+            bootstrapIconNames() {
+                if (this.biNames) return this.biNames;
+                const names = new Set();
+                for (const sheet of [...document.styleSheets]) {
+                    if (!sheet.href || !sheet.href.includes('bootstrap-icons')) continue;
+                    try {
+                        for (const rule of [...sheet.cssRules]) {
+                            (rule.selectorText || '').split(',').forEach(sel => { const m = /^\s*\.(bi-[a-z0-9-]+)::?before\s*$/.exec(sel); if (m) names.add(m[1]); });
+                        }
+                    } catch { /* unreadable (file://): the common icons and stored names still work */ }
+                }
+                this.biNames = [...names].sort();
+                this.biNameSet = new Set(this.biNames);
+                return this.biNames;
+            }
+
+            /** Is a stored icon name drawable? Unknown only when the set could be read and the name is not in it. */
+            liveIconKnown(name) {
+                const all = this.bootstrapIconNames();
+                return !all.length || this.biNameSet.has(name);
+            }
+
+            liveRuleIconButton(r, i, field) {
+                const icon = r.icon ? safeIcon(r.icon, '') : '', known = icon && this.liveIconKnown(icon);
+                const what = !icon ? 'no icon' : (known ? icon.slice(3) : `${icon} (not in this icon set)`);
+                const open = !!(this.liveIconPick && this.liveIconPick.index === i);
+                const b = field('button', 'btn btn-sm btn-outline-secondary live-rule-icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(open),
+                    'aria-label': `Rule ${i + 1}: icon, ${what}. Choose an icon`, title: icon ? `Icon: ${icon}` : 'Choose an icon (optional)' });
+                if (known) b.append(field('i', `bi ${icon}`, { 'aria-hidden': 'true' }));
+                else if (icon) { const u = field('span', 'live-rule-icon-unknown', { 'aria-hidden': 'true' }); u.textContent = '?'; b.append(u); }
+                else b.append(field('i', 'bi bi-dash text-muted', { 'aria-hidden': 'true' }));
+                b.append(field('i', 'bi bi-caret-down-fill extra-small', { 'aria-hidden': 'true' }));
+                b.addEventListener('click', () => this.openLiveIconPicker(b, i));
+                return b;
+            }
+
+            /** Builds the picker once: search, No icon, Common and All icons grids (no markup strings: names are set as text and classes). */
+            liveIconPickerEl() {
+                let el = document.getElementById('live-icon-picker');
+                if (el) return el;
+                const mk = (tag, cls, attrs = {}) => { const n = document.createElement(tag); if (cls) n.className = cls; Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+                el = mk('div', 'live-icon-picker border rounded shadow bg-white p-2', { id: 'live-icon-picker', role: 'dialog', 'aria-label': 'Choose an icon' });
+                el.hidden = true;
+                const top = mk('div', 'd-flex gap-1 mb-2');
+                const search = mk('input', 'form-control form-control-sm shadow-none', { id: 'live-icon-search', type: 'search', placeholder: 'Search icons', 'aria-label': 'Search icons', autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
+                const none = mk('button', 'btn btn-sm btn-outline-secondary text-nowrap live-icon-none', { type: 'button' });
+                none.textContent = 'No icon';
+                top.append(search, none);
+                const scroll = mk('div', 'live-icon-scroll');
+                const cell = (name) => { const c = mk('button', 'live-icon-cell', { type: 'button', tabindex: '-1', 'data-icon': name, title: name.slice(3), 'aria-label': name.slice(3) }); c.append(mk('i', `bi ${name}`, { 'aria-hidden': 'true' })); return c; };
+                const section = (id, label, names) => {
+                    const h = mk('div', 'extra-small fw-bold text-muted mb-1 live-icon-heading', { id: `live-icon-h-${id}` }); h.textContent = label;
+                    const g = mk('div', 'live-icon-grid', { role: 'group', 'aria-labelledby': h.id, 'data-icon-group': id });
+                    g.append(...names.map(cell));
+                    return [h, g];
+                };
+                const common = LIVE_ICON_COMMON.filter(n => this.liveIconKnown(n)), rest = this.bootstrapIconNames().filter(n => !LIVE_ICON_COMMON.includes(n));
+                scroll.append(...section('common', 'Common', common), ...(rest.length ? section('all', 'All icons', rest) : []));
+                const empty = mk('div', 'extra-small text-muted p-2 live-icon-empty', { role: 'status' });
+                empty.hidden = true; empty.textContent = 'No icons match.';
+                scroll.append(empty);
+                el.append(top, scroll);
+                document.body.append(el);
+                search.addEventListener('input', () => this.filterLiveIconPicker());
+                none.addEventListener('click', () => this.chooseLiveIcon(''));
+                scroll.addEventListener('click', (ev) => { const c = ev.target.closest('.live-icon-cell'); if (c) this.chooseLiveIcon(c.dataset.icon); });
+                el.addEventListener('keydown', (ev) => this.liveIconPickerKey(ev));
+                document.addEventListener('pointerdown', (ev) => {
+                    if (el.hidden || el.contains(ev.target) || (ev.target.closest && ev.target.closest('.live-rule-icon-btn'))) return;
+                    this.closeLiveIconPicker(false);
+                }, true);
+                return el;
+            }
+
+            /** Opens the picker for rule `index` under (or above) its button, inside the viewport. */
+            openLiveIconPicker(btn, index) {
+                const el = this.liveIconPickerEl();
+                if (!el.hidden && this.liveIconPick && this.liveIconPick.index === index) { this.closeLiveIconPicker(true); return; }
+                const item = this.liveSelectedItem(), rule = item && item.liveStatus && item.liveStatus.rules[index];
+                if (!rule) return;
+                document.querySelectorAll('#props-live-rules .live-rule-icon-btn[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+                this.liveIconPick = { index, itemId: item.id, current: rule.icon || '' };
+                const search = document.getElementById('live-icon-search');
+                search.value = '';
+                this.filterLiveIconPicker();
+                el.querySelectorAll('.live-icon-cell').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.icon === rule.icon)));
+                el.hidden = false;
+                const vw = document.documentElement.clientWidth, vh = window.innerHeight, rect = btn.getBoundingClientRect();
+                const w = Math.min(340, vw - 16), below = vh - rect.bottom - 12, above = rect.top - 12;
+                const h = Math.max(160, Math.min(380, Math.max(below, above)));
+                el.style.width = `${w}px`; el.style.maxHeight = `${h}px`;
+                el.style.left = `${Math.max(8, Math.min(rect.left, vw - w - 8))}px`;
+                el.style.top = `${below >= Math.min(h, 240) || below >= above ? Math.min(rect.bottom + 4, vh - h - 4) : Math.max(4, rect.top - 4 - Math.min(h, el.offsetHeight))}px`;
+                btn.setAttribute('aria-expanded', 'true');
+                search.focus({ preventScroll: true });
+            }
+
+            /** Closes the picker; with refocus, focus goes back to the rule's icon button. */
+            closeLiveIconPicker(refocus) {
+                const el = document.getElementById('live-icon-picker'), pick = this.liveIconPick;
+                if (!el || el.hidden) return;
+                el.hidden = true;
+                this.liveIconPick = null;
+                const btn = pick && document.querySelector(`#props-live-rules .live-rule-row[data-index="${pick.index}"] .live-rule-icon-btn`);
+                if (btn) { btn.setAttribute('aria-expanded', 'false'); if (refocus) btn.focus({ preventScroll: true }); }
+            }
+
+            /** Stores the chosen icon ('' = none) on the rule, through safeIcon(); one undo step. */
+            chooseLiveIcon(name) {
+                const pick = this.liveIconPick, item = this.liveSelectedItem();
+                if (!pick || !item || item.id !== pick.itemId) { this.closeLiveIconPicker(false); return; }
+                const icon = name ? safeIcon(name, '') : '';
+                if (name && !icon) return;
+                this.closeLiveIconPicker(false);
+                if (icon !== pick.current) {
+                    this.editLiveRules(rs => { if (!rs[pick.index]) return; rs[pick.index] = Object.assign({}, rs[pick.index], { icon }); if (!icon) delete rs[pick.index].icon; }, icon ? `Set the status rule icon to ${icon}` : 'Removed the status rule icon');
+                }
+                const btn = document.querySelector(`#props-live-rules .live-rule-row[data-index="${pick.index}"] .live-rule-icon-btn`);
+                if (btn) btn.focus({ preventScroll: true });
+            }
+
+            filterLiveIconPicker() {
+                const el = document.getElementById('live-icon-picker');
+                if (!el) return;
+                const q = document.getElementById('live-icon-search').value.trim().toLowerCase().replace(/^bi-/, '').replace(/\s+/g, '-');
+                let any = false;
+                el.querySelectorAll('.live-icon-grid').forEach(g => {
+                    let n = 0;
+                    g.querySelectorAll('.live-icon-cell').forEach(c => { const hide = !!q && !c.dataset.icon.slice(3).includes(q); c.hidden = hide; if (!hide) n++; });
+                    g.hidden = !n; document.getElementById(g.getAttribute('aria-labelledby')).hidden = !n;
+                    any = any || n > 0;
+                });
+                el.querySelector('.live-icon-empty').hidden = any;
+            }
+
+            /** Keys inside the picker; they never reach the canvas shortcuts. */
+            liveIconPickerKey(ev) {
+                ev.stopPropagation();
+                const el = document.getElementById('live-icon-picker'), search = document.getElementById('live-icon-search');
+                const cells = () => [...el.querySelectorAll('.live-icon-grid:not([hidden]) .live-icon-cell:not([hidden])')];
+                if (ev.key === 'Escape') { ev.preventDefault(); this.closeLiveIconPicker(true); return; }
+                if (ev.target === search) {
+                    if (ev.key === 'ArrowDown') { const c = cells()[0]; if (c) { ev.preventDefault(); c.focus(); c.scrollIntoView({ block: 'nearest' }); } }
+                    else if (ev.key === 'Enter') { ev.preventDefault(); const c = cells()[0]; if (c) this.chooseLiveIcon(c.dataset.icon); }
+                    return;
+                }
+                const cur = ev.target.closest && ev.target.closest('.live-icon-cell');
+                if (!cur) return;
+                if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.chooseLiveIcon(cur.dataset.icon); return; }
+                const list = cells(), i = list.indexOf(cur);
+                let next = null;
+                if (ev.key === 'ArrowRight') next = list[i + 1];
+                else if (ev.key === 'ArrowLeft') next = i > 0 ? list[i - 1] : search;
+                else if (ev.key === 'Home') next = list[0];
+                else if (ev.key === 'End') next = list[list.length - 1];
+                else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                    // The nearest cell in the next row below / above (rows can be short at the end of a section).
+                    const r = cur.getBoundingClientRect(), down = ev.key === 'ArrowDown', cx = r.left + r.width / 2;
+                    const step = down ? 1 : -1;
+                    let rowTop = null;
+                    for (let k = i + step; k >= 0 && k < list.length; k += step) {
+                        const b = list[k].getBoundingClientRect();
+                        if (rowTop === null) { if (down ? b.top > r.top + 2 : b.top < r.top - 2) rowTop = b.top; else continue; }
+                        if (Math.abs(b.top - rowTop) > 2) break;
+                        if (!next || Math.abs(b.left + b.width / 2 - cx) < Math.abs(next.getBoundingClientRect().left + next.getBoundingClientRect().width / 2 - cx)) next = list[k];
+                    }
+                    if (!next && !down) next = search;
+                } else return;
+                ev.preventDefault();
+                if (next) { next.focus(); if (next !== search) next.scrollIntoView({ block: 'nearest' }); }
+            }
+            // ── end status rule icon picker ──
 
             /** Changes the selected item's status check (one undo step; a property edit, so allowed in review mode). */
             updateItemLiveStatus(mutate, message) {
@@ -15019,7 +15256,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (this.trustAnalysis && flows.some(f => (this.trustAnalysis.crossings.get(f.id) || {}).crosses)) add('crossing', 'crossing', 'Crosses a boundary');
                 const targets = new Set([...shown, ...flows.map(f => f.id)]);
                 if (s.threats.some(t => targets.has(t.elementId))) add('threat', 'threat', 'Has threats');
-                if (elements.some(e => e.secProps && e.secProps.isCrownJewel === 'true')) add('crown', 'crown', 'Crown jewel');
+                if (elements.some(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true')) add('crown', 'crown', 'Crown jewel');
                 // Colours as drawn: black is the default, and disabled and encrypted flows are drawn in their own colour.
                 const colours = [...new Set(flows.filter(f => f.color && f.color !== 'black' && FLOW_LEGEND_COLOURS[f.color] && !f.isDisabled
                     && !(f.secProps && f.secProps.encrypted === 'true')).map(f => f.color))].sort();
@@ -15389,6 +15626,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             // Per flow: f.traffic = { on, speed: slow|normal|fast, style: dashes|dots } (style, not layout: allowed in review
             // mode). View: this.trafficAnimation (☰ → View → Animate traffic, per browser, default on) pauses every overlay
             // by a class on the canvas, so toggling it needs no redraw. prefers-reduced-motion always shows the still form.
+            // f.traffic.when === 'up' (1.27): drawn only while liveFlowIsUp(f); the controls are repeated in the Status check
+            // section (#props-live-anim, #props-live-anim-speed) and edit the same values.
             // Hook for live status: this.trafficOverride, an optional in-memory Map(flowId → { on?, speed?, style? }) laid
             // over f.traffic when drawing (never saved or exported); set it, then call renderSvgDiagramElements().
             setupTrafficAnimation() {
@@ -15399,7 +15638,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const edit = (change, what) => {
                     const flow = this.state.flows.find(f => f.id === this.state.selectedFlowId);
                     if (!flow) return;
-                    flow.traffic = Object.assign(normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' }, change);
+                    flow.traffic = normalizeTraffic(Object.assign(normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' }, change));
                     this.logEvent('CHANGE', `Traffic animation on data flow "${toText(flow.name)}": ${what}`);
                     this.renderSvgDiagramElements();
                     this.renderFlowTrafficProps();
@@ -15411,6 +15650,31 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('props-flow-traffic-style').addEventListener('change', (ev) => {
                     if (TRAFFIC_STYLES.includes(ev.target.value)) edit({ style: ev.target.value }, `style ${ev.target.value}`);
                 });
+                const whenLabel = { always: 'always', up: 'only while the status is up', off: 'off' };
+                document.getElementById('props-flow-traffic-when').addEventListener('change', (ev) => {
+                    if (ev.target.value === 'always' || ev.target.value === 'up') edit({ when: ev.target.value }, whenLabel[ev.target.value]);
+                });
+                document.getElementById('props-live-anim').addEventListener('change', (ev) => {
+                    const v = ev.target.value;
+                    if (v === 'off') edit({ on: false }, 'off');
+                    else if (v === 'always' || v === 'up') edit({ on: true, when: v }, whenLabel[v]);
+                });
+                document.getElementById('props-live-anim-speed').addEventListener('change', (ev) => {
+                    if (TRAFFIC_SPEEDS.includes(ev.target.value)) edit({ speed: ev.target.value }, `speed ${ev.target.value}`);
+                });
+            }
+
+            /**
+             * Is the flow's live status up now? Only with live status on, a status check on the flow and a fresh result
+             * without an error whose state or value means up (up, ok, online, healthy, resolves, a 2xx/3xx code).
+             * Anything else (down, degraded, no data, pending, stale, live status off) counts as not up.
+             */
+            liveFlowIsUp(f) {
+                const look = this.liveLookFor(f);
+                if (!look || (look.state !== 'match' && look.state !== 'nomatch') || !look.result || look.result.error) return false;
+                const st = toText(look.result.state).toLowerCase(), v = toText(look.result.value).trim().toLowerCase();
+                if (st) return st === 'up';
+                return /^(up|ok|online|healthy|resolves|redirect|[23]\d\d)$/.test(v);
             }
 
             applyTrafficAnimationSetting() {
@@ -15432,6 +15696,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const ov = this.trafficOverride && typeof this.trafficOverride.get === 'function' ? this.trafficOverride.get(f.id) : null;
                 const t = Object.assign({}, isPlainObject(f.traffic) ? f.traffic : null, isPlainObject(ov) ? ov : null);
                 if (t.on !== true || f.isDisabled) return null;   // a disabled flow carries no traffic
+                if (t.when === 'up' && !this.liveFlowIsUp(f)) return null;   // only while up: still when down or unknown
                 return { speed: TRAFFIC_SPEEDS.includes(t.speed) ? t.speed : 'normal', style: TRAFFIC_STYLES.includes(t.style) ? t.style : 'dashes' };
             }
 
@@ -15460,12 +15725,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!box) return;
                 const flow = !(this.state.selectedElementIds || []).length && this.state.selectedFlowId ? this.state.flows.find(f => f.id === this.state.selectedFlowId) : null;
                 box.classList.toggle('d-none', !flow);
+                const liveBox = document.getElementById('box-props-live-anim');
+                if (liveBox) liveBox.classList.toggle('d-none', !flow);
                 if (!flow) return;
                 const t = normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' };
                 document.getElementById('props-flow-traffic-switch').checked = t.on;
-                const speed = document.getElementById('props-flow-traffic-speed'), style = document.getElementById('props-flow-traffic-style');
-                speed.value = t.speed; style.value = t.style;
-                speed.disabled = style.disabled = !t.on;
+                const speed = document.getElementById('props-flow-traffic-speed'), style = document.getElementById('props-flow-traffic-style'), when = document.getElementById('props-flow-traffic-when');
+                speed.value = t.speed; style.value = t.style; when.value = t.when === 'up' ? 'up' : 'always';
+                speed.disabled = style.disabled = when.disabled = !t.on;
+                document.getElementById('props-live-anim').value = trafficMode(t);
+                const liveSpeed = document.getElementById('props-live-anim-speed');
+                liveSpeed.value = t.speed; liveSpeed.disabled = !t.on;
             }
             // ── end traffic animation ──
 
@@ -16983,7 +17253,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             generateSecurityStatusBadgesHtml(node) {
-                if (!node.secProps) return '';
+                if (!elementSecProps(node)) return '';
                 let html = '';
                 const keyIconMappings = {
                     runAsAdmin: { icon: 'bi-exclamation-octagon-fill', color: 'text-danger', label: 'High Privilege Context' },
@@ -18046,7 +18316,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         w.push({ level: 'info', code: 'MC-STRIDE-FIT', text: `Threat ${t.id} (${t.category}) is on ${nameOf(e)}, a ${MODEL_NODE_TYPES[e.type]}; ${t.category} does not usually apply to that type. Check the threat, or move it to the right component.`, id: e.id });
                 });
                 const threatTargets = new Set(this.state.threats.map(t => t.elementId));
-                this.state.elements.filter(e => e.secProps && e.secProps.isCrownJewel === 'true' && !threatTargets.has(e.id))
+                this.state.elements.filter(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true' && !threatTargets.has(e.id))
                     .forEach(e => w.push({ level: 'warning', code: 'MC-CROWN', text: `Crown jewel ${nameOf(e)} has no threats recorded yet.`, id: e.id }));
                 const mitDone = (t) => (t.mitigationIds || []).some(id => { const m = this.mitigationById(id); return m && MITIGATION_DONE.includes(m.status); });
                 const noPlan = this.state.threats.filter(t => (t.status === 'Mitigated / Resolved' || t.status === 'Partially mitigated') && !toText(t.mitigationExplanation).trim() && !mitDone(t));
@@ -19537,7 +19807,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         g.appendChild(foreignObj);
                     }
 
-                    if (node.secProps && node.secProps.isCrownJewel === 'true') {
+                    if (elementSecProps(node) && node.secProps.isCrownJewel === 'true') {
                         const crownBadgeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                         const crownFO = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
                         crownFO.setAttribute('width', '44'); crownFO.setAttribute('height', '44'); crownFO.setAttribute('class', 'badge-fo');
@@ -21065,7 +21335,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const secBox = document.getElementById('box-props-security');
                 if (secBox) secBox.classList.add('d-none');
 
-                if (!targetItem.secProps || targetItem.type === 'infrastructure' || !targetItem.type) return;
+                if (!elementSecProps(targetItem) || targetItem.type === 'infrastructure' || !targetItem.type) return;   // attack shapes: none (1.27)
 
                 const labelsGlossary = {
                     unauthAccess: "Unauthenticated Access Allowed", isPrivilegedUser: "Is Privileged User Context", runAsAdmin: "Runs with High System Privileges",
@@ -21453,7 +21723,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const hostPage = (this.state.pages || []).length > 1 && hostEl ? this.pageById(hostEl.pageId) : null;
                     const componentName = (connectedNode ? connectedNode.name : (connectedFlow ? connectedFlow.name : 'Unknown')) + (hostPage ? ` (${hostPage.name})` : '');
 
-                    const isCrownJewelActive = connectedNode && connectedNode.secProps && connectedNode.secProps.isCrownJewel === 'true';
+                    const isCrownJewelActive = !!elementSecProps(connectedNode) && connectedNode.secProps.isCrownJewel === 'true';
 
                     const goldCrownPrefixHtml = isCrownJewelActive ? `
                         <i class="fas fa-crown text-warning me-1 align-middle" style="font-size: 11px;" title="Crown Jewel Asset Ingress Target"></i>
@@ -21770,7 +22040,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     edgeIndex++;
                 });
                 const withThreats = nodes.filter(e => threatCount.get(e.id)).map(e => ids.get(e.id));
-                const crown = nodes.filter(e => e.secProps && e.secProps.isCrownJewel === 'true').map(e => ids.get(e.id));
+                const crown = nodes.filter(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true').map(e => ids.get(e.id));
                 lines.push('    classDef threat stroke:#dc3545,stroke-width:3px');
                 lines.push('    classDef crown fill:#fff3cd,stroke:#ffc107,stroke-width:3px');
                 zones.forEach((z, i) => lines.push(`    style z${i + 1} stroke:#dc3545,stroke-dasharray: 6 4,fill:none`));
