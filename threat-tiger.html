@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cQAalhrBwKkkGkPl4j1PXhS2BIhwtew4PxMQUOs5jkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-5efQSO8MzYSLswdNbOYqn7oswFoP9YXSfKAx5R5jp5o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -315,10 +315,22 @@
 
         /* Live status */
         .live-status-ind { cursor: help; }
+        /* 1.28: icon shapes as a silhouette in the rule's colour; the pulse of a matching rule (a still glow with reduced motion; never printed) */
+        .stencil-silhouette { display: inline-block; flex-shrink: 0; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+        .live-status-pulse { transform-box: fill-box; transform-origin: center; animation: tt-live-pulse 1.6s ease-out infinite; }
+        path.live-status-pulse { animation-name: tt-live-pulse-line; }
+        .live-status-pulse.tt-pulse-slow { animation-duration: 2.6s; }
+        .live-status-pulse.tt-pulse-fast { animation-duration: 0.9s; }
+        @keyframes tt-live-pulse { 0% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
+        @keyframes tt-live-pulse-line { 0% { opacity: .7; stroke-width: 6px; } 100% { opacity: 0; stroke-width: 20px; } }
+        @media (prefers-reduced-motion: reduce) { .live-status-pulse { animation: none !important; opacity: .45; } }
+        @media print { .live-status-pulse { display: none !important; } }
         .live-status-ind circle:first-of-type { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
         #props-live-rules .live-rule-when { width: auto; flex: 1 1 8rem; min-width: 7rem; }
         #props-live-rules .live-rule-value { flex: 1 1 6rem; min-width: 5rem; width: auto; }
         #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
+        #props-live-rules .live-rule-pulse-speed { width: auto; flex: 0 1 7rem; min-width: 5.5rem; }
+        #props-live-rules .live-rule-stroke-note { flex-basis: 100%; }
         /* Status rule icon picker (1.27): a button on the rule, a searchable grid of the vendored Bootstrap Icons on document.body */
         #props-live-rules .live-rule-icon-btn { min-width: 2.4rem; height: 1.8rem; padding: 0 .4rem; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; }
         .live-rule-icon-unknown { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; border: 1px dashed currentColor; border-radius: 3px; font-size: .7rem; font-weight: 700; }
@@ -3884,6 +3896,13 @@
                                     <div class="extra-small mb-2" id="props-live-result" role="status" aria-live="polite"></div>
                                     <button type="button" class="btn btn-sm btn-outline-primary mb-2" id="btn-live-test-check" title="Run this check now and show everything it returns"><i class="bi bi-play-circle me-1" aria-hidden="true"></i>Test check</button>
                                     <div id="live-test-result" class="live-test-result border rounded bg-white p-2 mb-2 extra-small d-none" aria-live="polite"></div>
+                                    <div class="mb-2 d-none" id="box-props-live-icon-style">
+                                        <label class="form-label extra-small text-muted fw-bold mb-1" for="props-live-icon-style">Icon style</label>
+                                        <select class="form-select form-select-sm shadow-none" id="props-live-icon-style">
+                                            <option value="colour">Colour the icon</option>
+                                            <option value="glow">Glow behind the icon</option>
+                                        </select>
+                                    </div>
                                     <div class="extra-small fw-bold text-muted mb-1">Rules (the first that matches wins)</div>
                                     <ol id="props-live-rules" class="list-unstyled d-flex flex-column gap-2 mb-2"></ol>
                                     <div class="d-flex flex-wrap gap-2">
@@ -5736,7 +5755,7 @@
     <p class="tt-help-lead">Turn a diagram into a status board: shapes and lines change colour, icon and label from a spreadsheet, a JSON feed or checks the browser runs itself.</p>
     <figure class="tt-help-fig">
         <img src="docs/help/live-status.png" alt="A diagram coloured by live status: healthy services green, a slow one amber and a failed one red, with status dots" width="1100" height="544" loading="lazy">
-        <figcaption>Live status on the canvas. Hover the small dot on a shape to see its value, latency and time.</figcaption>
+        <figcaption>Live status on the canvas. Hover the small dot on a shape (or an icon shape itself) to see its value, latency and time.</figcaption>
     </figure>
     <h4>1. Choose where the status comes from</h4>
     <div class="tt-help-wrap"><table class="tt-help-table">
@@ -5774,6 +5793,8 @@
         </svg>
         <figcaption><b>Figure 12.</b> Rule evaluation. Each rule sets a fill and a border (for a line: the line colour), an optional icon and a label.</figcaption>
     </figure>
+    <p><strong>Icon shapes</strong> (Data Nodes &amp; Icons, infrastructure, Ready-made nodes and cloud icons shown as an icon) have no status dot: hover the icon itself for the value, latency and time. When a rule matches, the icon takes the rule’s fill colour (or its border colour if it has no fill). <span class="tt-help-ui">Icon style</span> chooses how: <em>Colour the icon</em> recolours it, and draws a picture icon as a one-colour silhouette; <em>Glow behind the icon</em> keeps the icon’s own colours and puts a soft glow in the rule’s colour behind it. With no match or while waiting, the icon keeps its own colours. Icons have no border, so the Border colour is greyed out for them (a stored one is kept).</p>
+    <p><strong>Pulse:</strong> tick <span class="tt-help-ui">Pulse</span> on a rule and choose a speed (slow, normal, fast). While that rule matches, the shape or line glows in the rule’s colour, growing and fading; it stops when another rule matches or Live status is turned off. With <em>reduce motion</em> set in your system it shows a still glow, and PNG exports and printouts leave it out.</p>
     <p>Rule conditions: <em>equals</em>, <em>not equals</em>, <em>contains</em> (use <code>|</code> for alternatives such as <code>up|ok</code>), <em>&lt; number</em>, <em>&gt; number</em>, <em>latency &gt; ms</em>, <em>latency &lt; ms</em>, <em>no data / error</em> and <em>anything else</em>. <span class="tt-help-ui">Add rule</span> adds one; <span class="tt-help-ui">Default rules</span> restores the defaults for the kind of check.</p>
     <h4>4. Test the check</h4>
     <p><span class="tt-help-ui">Test check</span> in Properties → Status check runs the shape’s or flow’s check right away, even with Live status off (hosts still need approval; files on the same site don’t). It shows every part of the answer: up or down, the HTTP status code (or <em>not readable — no CORS</em>), latency, a redirect, the DNS result and IP addresses, or for a Sheet, CSV, JSON or status-file source the matched row with all its columns. It also shows which rule matches now, with a colour preview.</p>
@@ -9305,6 +9326,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             });
             return out;
         }
+        const LIVE_PULSE_SPEEDS = ['slow', 'normal', 'fast'];
         function normalizeLiveRule(r) {
             if (!isPlainObject(r) || typeof r.when !== 'string' || !Object.prototype.hasOwnProperty.call(LIVE_WHEN, r.when)) return null;
             const out = { when: r.when };
@@ -9314,6 +9336,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (icon && icon.length <= 60) out.icon = icon;
             const label = liveClip(r.label, LIVE_LIMITS.label);
             if (label) out.label = label;
+            if (r.pulse === true) out.pulse = true;   // 1.28: the item pulses while this rule matches
+            if (LIVE_PULSE_SPEEDS.includes(r.pulseSpeed) && r.pulseSpeed !== 'normal') out.pulseSpeed = r.pulseSpeed;
             return out;
         }
         /** A shape's or flow's status check { enabled, check, rules }, or undefined when it is not an object. */
@@ -9326,7 +9350,13 @@ Orders DB,down,datastore,App,,,</pre></div>
             check.key = toText(c.key).trim().slice(0, LIVE_LIMITS.key);
             if (kind === 'dns') check.dnsProvider = Object.prototype.hasOwnProperty.call(LIVE_DNS, c.dnsProvider) ? c.dnsProvider : 'cloudflare';
             const rules = (Array.isArray(raw.rules) ? raw.rules : []).map(normalizeLiveRule).filter(Boolean).slice(0, LIVE_LIMITS.rules);
-            return { enabled: raw.enabled === true, check, rules };
+            const out = { enabled: raw.enabled === true, check, rules };
+            if (raw.iconStyle === 'glow') out.iconStyle = 'glow';   // 1.28: icon shapes; absent = colour the icon
+            return out;
+        }
+        /** Is the element drawn as an icon only (icon display, or a cloud stencil picture)? Those get no status dot (1.28). */
+        function liveIconLook(el) {
+            return !!el && !isFcLikeType(el.type) && Object.prototype.hasOwnProperty.call(MODEL_NODE_TYPES, el.type) && (nodeDisplay(el) === 'icon' || !!safeStencilIcon(el.stencilIcon));
         }
         // The status rule icons listed first in the icon picker ("Common").
         const LIVE_ICON_COMMON = ['bi-check-circle-fill', 'bi-x-octagon-fill', 'bi-exclamation-triangle-fill', 'bi-hourglass-split', 'bi-wifi-off', 'bi-cloud-slash', 'bi-lightning-fill', 'bi-tools', 'bi-shield-exclamation', 'bi-question-circle'];
@@ -11458,7 +11488,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     clone.classList.remove('ap-active');
                     clone.querySelectorAll('.ap-dim, .ap-on').forEach(n => n.classList.remove('ap-dim', 'ap-on'));
                     clone.querySelectorAll('.page-link-badge, .lock-badge').forEach(n => n.remove());   // drill-down and lock badges are controls, not content
-                    clone.querySelectorAll('.flow-traffic').forEach(n => n.remove());   // traffic animation is a live view, not content
+                    clone.querySelectorAll('.flow-traffic, .live-status-pulse').forEach(n => n.remove());   // traffic animation and the status pulse are a live view, not content
 
                     // 5. Setup clone dimensions & viewbox
                     clone.setAttribute('width', width);
@@ -14294,6 +14324,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 $('props-live-kind').addEventListener('change', (ev) => this.setItemLiveCheck({ kindValue: ev.target.value }));
                 $('props-live-key').addEventListener('change', (ev) => this.setItemLiveCheck({ key: ev.target.value }));
                 $('props-live-dns').addEventListener('change', (ev) => this.setItemLiveCheck({ dnsProvider: ev.target.value }));
+                $('props-live-icon-style').addEventListener('change', (ev) => this.updateItemLiveStatus(ls => { if (ev.target.value === 'glow') ls.iconStyle = 'glow'; else delete ls.iconStyle; },
+                    ev.target.value === 'glow' ? 'Set the status icon style to a glow' : 'Set the status icon style to colour'));   // 1.28
                 $('btn-live-test-check').addEventListener('click', () => this.testLiveCheck());   // Test check (1.21)
                 $('btn-live-add-rule').addEventListener('click', () => this.editLiveRules((rules, isFlow) => rules.push(isFlow ? { when: 'eq', value: '', stroke: '#0d6efd' } : { when: 'eq', value: '', fill: '#0d6efd', stroke: '#0d6efd' }), 'Added a status rule'));
                 $('btn-live-reset-rules').addEventListener('click', () => this.editLiveRules((rules, isFlow, item) => rules.splice(0, rules.length, ...liveDefaultRules(item.liveStatus.check.kind, isFlow)), 'Reset the status rules'));
@@ -14470,7 +14502,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (isFcLikeType(node.type)) { if (r.fill) v.fcFillColor = r.fill; if (r.stroke) v.fcStrokeColor = r.stroke; return v; }
                 const display = nodeDisplay(node);
                 if (display === 'badge') { if (r.fill) v.badgeFill = r.fill; if (r.stroke) v.badgeStroke = r.stroke; if (r.fill) v.iconColor = liveInk(r.fill); }
-                else if (display === 'icon') { if (r.fill || r.stroke) v.iconColor = r.fill || r.stroke; }
+                else if (display === 'icon' && node.liveStatus.iconStyle !== 'glow') { if (r.fill || r.stroke) v.iconColor = r.fill || r.stroke; }   // glow (1.28): own colours, a glow behind
                 if (r.icon && display) { v.icon = r.icon; delete v.stencilIcon; }
                 return v;
             }
@@ -14492,7 +14524,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             applyLiveStatusOverlay() {
                 const svg = this.dom && this.dom.svg;
                 if (!svg || !this.live) return;
-                svg.querySelectorAll('.live-status-ind, .live-status-label-pill, .live-status-stale, .live-status-icon').forEach(n => n.remove());
+                svg.querySelectorAll('.live-status-ind, .live-status-label-pill, .live-status-stale, .live-status-icon, .live-status-pulse, .live-status-tip').forEach(n => n.remove());
                 if (!this.liveOn) return;
                 const ns = 'http://www.w3.org/2000/svg';
                 const mk = (tag, attrs) => { const n = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, String(v))); return n; };
@@ -14534,7 +14566,33 @@ Orders DB,down,datastore,App,,,</pre></div>
                         fo.appendChild(i); g.appendChild(fo);
                     }
                     if (look.state === 'stale') g.appendChild(mk('rect', { class: 'live-status-stale', x: -5, y: -5, width: w + 10, height: h + 10, rx: 10, fill: 'none', stroke: '#9ca3af', 'stroke-width': 2, 'stroke-dasharray': '5 4', 'pointer-events': 'none' }));
-                    g.appendChild(indicator(look, w - 4, h - 4));
+                    const colour = r ? (r.fill || r.stroke || '') : '', iconLook = liveIconLook(this.liveNodeView(el));
+                    if (r && r.pulse && colour) {   // pulse (1.28): a glow in the rule's colour behind the item
+                        const pad = 6, rx = iconLook || nodeDisplay(el) === 'badge' ? 18 : 10;
+                        g.insertBefore(mk('rect', { class: `live-status-pulse tt-pulse-${r.pulseSpeed || 'normal'}`, x: -pad, y: -pad, width: w + 2 * pad, height: h + 2 * pad, rx, fill: colour, 'fill-opacity': 0.18, stroke: colour, 'stroke-width': 3, 'pointer-events': 'none' }), g.firstChild);
+                    }
+                    if (iconLook) {
+                        // Icon shapes (1.28): no dot; its text is the icon's tooltip, the icon itself shows the colour.
+                        const tip = mk('title', { class: 'live-status-tip' }); tip.textContent = look.text;
+                        g.insertBefore(tip, g.firstChild);
+                        const card = g.querySelector('.canvas-card');
+                        if (card) card.title = look.text;
+                        const icon = colour && g.querySelector('.canvas-card img.stencil-icon, .canvas-card > i.bi');
+                        if (icon && el.liveStatus.iconStyle === 'glow') icon.style.filter = `drop-shadow(0 0 3px ${colour}) drop-shadow(0 0 7px ${colour})`;
+                        else if (icon && icon.tagName.toLowerCase() === 'img') {
+                            // Colour: the picture as a one-colour silhouette (its shape as a mask over the rule's colour).
+                            const src = safeStencilIcon(icon.getAttribute('src'));   // base64 characters only: safe inside url("…")
+                            if (src) {
+                                const sil = document.createElement('span');
+                                sil.className = 'stencil-icon stencil-silhouette';
+                                sil.style.width = icon.style.width; sil.style.height = icon.style.height;
+                                sil.style.backgroundColor = colour;
+                                sil.style.setProperty('-webkit-mask-image', `url("${src}")`);
+                                sil.style.setProperty('mask-image', `url("${src}")`);
+                                icon.replaceWith(sil);
+                            }
+                        }
+                    } else g.appendChild(indicator(look, w - 4, h - 4));
                     if (r && r.label) g.appendChild(label(r.label, r.fill || r.stroke || '#495057', w / 2, -12));
                 });
                 this.state.flows.forEach(f => {
@@ -14547,6 +14605,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (r && r.stroke) g.querySelectorAll('path.flow-traffic').forEach(p => p.setAttribute('stroke', r.stroke));   // traffic animation follows the line
                     let pt;
                     try { const len = path.getTotalLength(); pt = path.getPointAtLength(len * (toNumber(f.textOffset, 0.5) < 0.45 ? 0.72 : 0.28)); } catch { return; }
+                    if (r && r.pulse && (r.stroke || r.fill)) {   // pulse (1.28): the line glows and fades
+                        const c = r.stroke || r.fill;
+                        path.parentNode.insertBefore(mk('path', { class: `live-status-pulse tt-pulse-${r.pulseSpeed || 'normal'}`, d: path.getAttribute('d') || '', fill: 'none', stroke: c, 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none' }), path);
+                    }
                     if (r && r.label) g.appendChild(label(r.label, r.stroke || r.fill || '#495057', pt.x, pt.y + 17));   // below the line: the flow's own label sits on it
                     g.appendChild(indicator(look, pt.x, pt.y));
                 });
@@ -14856,6 +14918,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                     reach: 'Browsers cannot ping (ICMP). This sends a small HTTPS HEAD request and times the reply: the value is up or down, with the latency.',
                     dns: `Looks up the A record with DNS over HTTPS. The host name is sent to ${(LIVE_DNS[c.dnsProvider] || LIVE_DNS.cloudflare).label}. The value is resolves, nxdomain or error.`,
                 }[c.kind];
+                const iconLook = liveIconLook(item);
+                $('box-props-live-icon-style').classList.toggle('d-none', !iconLook);
+                if (iconLook) $('props-live-icon-style').value = ls.iconStyle === 'glow' ? 'glow' : 'colour';
                 this.renderLiveResultLine();
                 this.renderLiveRules(item, isFlow);
                 this.renderLiveTestResult();
@@ -14898,13 +14963,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                         btn('live-rule-down', 'bi-arrow-down', 'Move down', () => this.editLiveRules(rs => { [rs[i + 1], rs[i]] = [rs[i], rs[i + 1]]; }), i === rules.length - 1),
                         btn('live-rule-delete', 'bi-trash', 'Delete', () => this.editLiveRules(rs => { rs.splice(i, 1); }, 'Deleted a status rule')));
                     const fx = field('div', 'd-flex flex-wrap gap-2 align-items-center');
+                    const iconOnly = !isFlow && liveIconLook(item);   // icon shapes (1.28) have no border: the icon takes the fill colour
                     const colour = (k, label) => {
                         const wrap = field('label', 'extra-small text-muted d-flex align-items-center gap-1 live-rule-colour');
+                        const off = iconOnly && k === 'stroke';
                         const onBox = field('input', `form-check-input mt-0 live-rule-${k}-on`, { type: 'checkbox', 'aria-label': `Rule ${i + 1}: use a ${label.toLowerCase()} colour` });
                         onBox.checked = !!r[k];
+                        onBox.disabled = off;
                         const input = field('input', `form-control form-control-color form-control-sm live-rule-${k}`, { type: 'color', 'aria-label': `Rule ${i + 1}: ${label.toLowerCase()} colour` });
                         input.value = r[k] || (k === 'fill' ? '#198754' : '#0d6efd');
-                        input.disabled = !r[k];
+                        input.disabled = !r[k] || off;
                         onBox.addEventListener('change', () => set({ [k]: onBox.checked ? input.value : undefined }));
                         input.addEventListener('change', () => set({ [k]: liveColor(input.value) || undefined }));
                         const t = document.createElement('span'); t.textContent = label;
@@ -14913,12 +14981,27 @@ Orders DB,down,datastore,App,,,</pre></div>
                     };
                     if (!isFlow) fx.append(colour('fill', 'Fill'));
                     fx.append(colour('stroke', isFlow ? 'Line' : 'Border'));
+                    if (iconOnly) { const note = field('span', 'extra-small text-muted live-rule-stroke-note', { id: `live-rule-stroke-note-${i}` }); note.textContent = 'Icons use the fill colour.'; fx.append(note); fx.querySelector('.live-rule-stroke').setAttribute('aria-describedby', note.id); }
                     if (!isFlow) fx.append(this.liveRuleIconButton(r, i, field));   // icon picker (1.27)
                     const label = field('input', 'form-control form-control-sm shadow-none live-rule-label', { type: 'text', maxlength: String(LIVE_LIMITS.label), placeholder: 'label (optional)', 'aria-label': `Rule ${i + 1}: label shown on the canvas (optional)` });
                     label.value = r.label || '';
                     label.addEventListener('change', () => set({ label: label.value.trim() || undefined }));
                     fx.append(label);
-                    li.append(head, top, fx);
+                    // Pulse (1.28): the item glows and fades in the rule's colour while this rule matches.
+                    const pulseRow = field('div', 'd-flex flex-wrap gap-2 align-items-center mt-1 live-rule-pulse-row');
+                    const pulseWrap = field('label', 'extra-small text-muted d-flex align-items-center gap-1 form-switch ps-0');
+                    const pulse = field('input', 'form-check-input mt-0 ms-0 live-rule-pulse', { type: 'checkbox', role: 'switch', 'aria-label': `Rule ${i + 1}: pulse` });
+                    pulse.checked = !!r.pulse;
+                    const pt = document.createElement('span'); pt.textContent = 'Pulse';
+                    pulseWrap.append(pulse, pt);
+                    const speed = field('select', 'form-select form-select-sm shadow-none live-rule-pulse-speed', { 'aria-label': `Rule ${i + 1}: pulse speed` });
+                    [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].forEach(([v, t]) => speed.append(new Option(t, v)));
+                    speed.value = r.pulseSpeed || 'normal';
+                    speed.disabled = !r.pulse;
+                    pulse.addEventListener('change', () => set({ pulse: pulse.checked ? true : undefined }));
+                    speed.addEventListener('change', () => set({ pulseSpeed: speed.value === 'normal' ? undefined : speed.value }));
+                    pulseRow.append(pulseWrap, speed);
+                    li.append(head, top, fx, pulseRow);
                     return li;
                 });
                 list.replaceChildren(...rows);

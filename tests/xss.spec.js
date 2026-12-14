@@ -178,6 +178,11 @@ function attributeContextModel() {
     s.statusSources = [{ id: 'src-x', name: INJ[1], kind: 'json', url: 'https://status.example.test/s.json', keyField: INJ[2], valueField: INJ[3], path: INJ[0] }, { id: INJ[1], name: INJ[0], kind: 'sheet', url: INJ[1] }];
     proc.liveStatus = { enabled: true, check: { kind: 'source', sourceId: 'src-x', key: INJ[1] }, rules: [{ when: 'eq', value: INJ[1], fill: INJ[3], stroke: INJ[1], icon: INJ[3], label: INJ[0] }, { when: 'else', label: INJ[1], fill: '#dc3545', icon: 'bi-x' }] };
     s.flows[0].liveStatus = { enabled: true, check: { kind: INJ[1], key: INJ[2] }, rules: [{ when: 'else', label: INJ[2], stroke: INJ[3] }, { when: INJ[1], label: INJ[0] }] };
+    // 1.28: an icon shape's status tooltip, icon style and the pulse fields.
+    s.elements.push({ id: 'el-live-icon', type: 'infrastructure', name: INJ[1], x: 5600, y: 3000, width: 80, height: 70, icon: 'bi-router', secProps: {},
+      liveStatus: { enabled: true, iconStyle: INJ[2], check: { kind: 'source', sourceId: 'src-x', key: INJ[0] }, rules: [{ when: 'else', fill: INJ[3], stroke: '#dc3545', pulse: true, pulseSpeed: INJ[1] }] } });
+    s.elements.push({ id: 'el-live-stencil', type: 'infrastructure', name: INJ[0], x: 5800, y: 3000, width: 80, height: 70, display: 'icon', secProps: {},
+      stencilIcon: `data:image/svg+xml;base64,PHN2Zy8+${INJ[1]}`, liveStatus: { enabled: true, check: { kind: 'source', sourceId: 'src-x', key: INJ[2] }, rules: [{ when: 'else', fill: '#dc3545', pulse: INJ[0], pulseSpeed: 'fast' }] } });
     s.threats.push({ id: 'T-proc', title: INJ[2], category: 'Spoofing', status: 'Mitigated / Resolved', elementId: proc.id, desc: INJ[1], mitigationExplanation: INJ[0], likelihood: 4, impact: 4, mitigationIds: ['M-1'] });
   });
 }
@@ -236,6 +241,9 @@ test('payloads in attribute, style and SVG contexts never inject markup (SEC-DOM
   await expect(page.locator('#legend-items .legend-item-row[data-key="type:process"] input.legend-item-label')).toHaveValue(INJ[1]);
   // Live status labels and tooltips are literal text.
   await expect(page.locator('#canvas-svg .live-status-label', { hasText: INJ[1] })).not.toHaveCount(0);
+  await expect(page.locator('#canvas-svg g[data-id="el-live-icon"] > title.live-status-tip')).toContainText(INJ[1]);   // 1.28: the icon's tooltip is text
+  await expect(page.locator('#canvas-svg g[data-id="el-live-icon"] .live-status-pulse')).toHaveClass(/tt-pulse-normal/);   // a bad speed is dropped
+  await expect(page.locator('#canvas-svg g[data-id="el-live-stencil"] .live-status-pulse')).toHaveCount(0);   // pulse only when exactly true
   await expect(page.locator('#live-sources-list .live-source-row')).toHaveCount(1);   // the source with a bad id and address was dropped
   await expect(page.locator('#live-sources-list .live-source-row .fw-semibold')).toHaveText(INJ[1]);
   expect(await injectedNodes(page)).toEqual([]);
