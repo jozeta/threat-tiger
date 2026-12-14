@@ -316,9 +316,12 @@ test('payloads in git browse results, synced-model titles and imported diagrams 
   await require('./helpers').openSettingsTab(page, 'sync');
   await page.fill('#git-repo', 'evil/models');
   await page.click('#btn-git-branches');
-  await expect(page.locator('#git-browse-status')).toContainText('2 branches');
+  // Names that cannot be synced (every payload has such characters) are counted, not listed (1.26.1).
+  await expect(page.locator('#git-browse-status')).toContainText('1 branch: ');
+  await expect(page.locator('#git-browse-status')).toContainText('1 branch with other characters is not listed');
   await page.click('#btn-git-browse');
-  await expect(page.locator('#git-browse-list')).toContainText(INJ[1]);
+  await expect(page.locator('#git-browse-list')).toContainText('a.json');
+  await expect(page.locator('#git-browse-list')).not.toContainText(INJ[1]);
   await page.evaluate(() => bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-settings')).hide());
   // An imported Threat Dragon model: page names, component and flow names, notes and threat fields
   const td = { summary: { title: INJ[0], description: INJ[1], owner: INJ[2] }, detail: { diagrams: [{ title: INJ[3], cells: [
