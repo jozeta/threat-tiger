@@ -5,6 +5,18 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.28.1
+
+### Changed
+
+*   **"Only while up" follows the connected nodes:** a flow whose traffic animates *Only while up* now uses the connected nodes' status when they have a status check, otherwise the line's own. The nodes are the ones named in *Follow status of*, or both ends when that is *Off*; each of them with a status check must be up (one without a check is left out). No data, a stale or waiting result, or live status off counts as not up. Speed and colour still come from the followed node's rule, and *stopped* still stops it.
+*   **The flow's own status check is off when the nodes decide:** it stays in the model and its exports, but Properties shows it greyed out with a note, and it is not run, coloured, pulsed or labelled. Choosing *Always* or *Off* (also in the Status check section) turns it back on. Older models whose ends cannot carry a check (shapes from the Threat Modeling section) keep using the line's own check. With no check anywhere, the Traffic animation section says to add one.
+*   **No status dot on data flows:** hover the line itself for the value, latency and time. A rule's label still shows below the line.
+
+### Fixed
+
+*   A flow with *Only while up*, its own status check and *Follow status of* showed both its own status and the node's, with a double animation (its own pulse and colour on top of the traffic). It now shows only the traffic.
+
 ## 1.28.0
 
 ### Added

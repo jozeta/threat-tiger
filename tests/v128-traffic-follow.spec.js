@@ -113,18 +113,18 @@ test('a node look that changes without a new check (it goes stale) still redraws
   expect((await look(page, 'f-1')).speed).toBe('normal');
 });
 
-test('with "Only while up" the flow animates only when its own status is up and the followed speed is not stopped', async ({ page }) => {
+test('with "Only while up" the flow animates only while the followed node is up and its speed is not stopped (1.28.1: not the flow\'s own status)', async ({ page }) => {
   const status = await open(page, model(T({ follow: 'source', when: 'up' }), (m) => {
     m.flows[0].liveStatus = { enabled: true, check: { kind: 'source', sourceId: SOURCE.id, key: 'f' }, rules: [{ when: 'eq', value: 'up', stroke: '#0d6efd' }] };
   }), 'name,status\na,up\nb,up\nf,up\n');
   await liveOnAndRefresh(page);
-  expect(await look(page, 'f-1')).toEqual({ stroke: GREEN, speed: 'fast' });   // the followed colour wins over the flow's own rule
+  expect(await look(page, 'f-1')).toEqual({ stroke: GREEN, speed: 'fast' });   // the followed colour; the flow's own check is off
   status.body = 'name,status\na,down\nb,up\nf,up\n';
   await refresh(page);
-  await expect(traffic(page, 'f-1')).toHaveCount(0);   // followed node stopped
+  await expect(traffic(page, 'f-1')).toHaveCount(0);   // followed node down (and stopped)
   status.body = 'name,status\na,up\nb,up\nf,down\n';
   await refresh(page);
-  await expect(traffic(page, 'f-1')).toHaveCount(0);   // own status down
+  await expect(traffic(page, 'f-1')).toHaveCount(1);   // the flow's own status no longer counts
 });
 
 test('Follow status of in Properties stores traffic.follow; each node rule has a labelled traffic speed', async ({ page }) => {

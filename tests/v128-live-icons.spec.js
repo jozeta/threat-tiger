@@ -52,7 +52,7 @@ const selectFlow = (page, id) => page.evaluate((x) => { app.state.selectedElemen
 
 // ── 1. Icon shapes: no dot, the tooltip on the icon, coloured or glowing ─────────────
 
-test('icon shapes have no status dot: the status text is the icon tooltip; cards, badges, shapes and flows keep the dot', async ({ page }) => {
+test('icon shapes have no status dot: the status text is the icon tooltip; cards, badges and shapes keep the dot; flows have none (1.28.1)', async ({ page }) => {
   const errors = trackPageErrors(page);
   await open(page, model());
   await liveOnAndRefresh(page);
@@ -63,7 +63,8 @@ test('icon shapes have no status dot: the status text is the icon tooltip; cards
   expect(await tip.textContent()).toMatch(/^Gateway: up, checked /);
   expect(await node(page, 'n-gw').locator('.canvas-card').getAttribute('title')).toMatch(/^Gateway: up/);
   for (const id of ['n-api', 'n-fc', 'n-bd']) await expect(ind(page, id), id).toHaveCount(1);
-  await expect(page.locator('#canvas-svg g[data-flow-id="f-1"] .live-status-ind')).toHaveCount(1);
+  await expect(page.locator('#canvas-svg g[data-flow-id="f-1"] .live-status-ind')).toHaveCount(0);   // 1.28.1: no dot on flows
+  await expect(page.locator('#canvas-svg g[data-flow-id="f-1"] > title.live-status-tip')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
