@@ -15,16 +15,23 @@ test('large model stays within interaction budgets', async ({ page }) => {
     app.state = s; app.refreshAppViewVisualWorkspace();
 
     const time = (fn) => { document.body.offsetHeight; const t = performance.now(); fn(); document.body.offsetHeight; return +(performance.now() - t).toFixed(1); };
+    // One logged change after a real edit. The first call after swapping in a new model also redraws the whole
+    // activity table (a one-off, the same as after an import); warm that up so the budget measures a normal edit.
+    app.logEvent('CHANGE', 'warm-up');
+    s.elements[0].name = 'Renamed';
+    const undoBefore = app.undoStack.length;
     const logEvent = time(() => app.logEvent('CHANGE', 'x'));
     const refresh = time(() => app.refreshAppViewVisualWorkspace());
     app.state.selectedElementIds = app.state.elements.slice(0, 20).map((e) => e.id);
     const plan = app.planSelectionRemoval();
     const delete20 = time(() => app.applySelectionRemoval(plan));
-    return { logEvent, refresh, delete20, domNodes: document.getElementsByTagName('*').length };
+    const undoStep = app.undoStack.length === undoBefore + 1;   // the timed call really took an undo snapshot
+    return { logEvent, undoStep, refresh, delete20, domNodes: document.getElementsByTagName('*').length };
   });
   console.log('[perf]', JSON.stringify(r));
   // Shared CI runners are slower and noisier than a developer machine: same budgets, 3x headroom.
   const slack = process.env.CI ? 3 : 1;
+  expect(r.undoStep).toBe(true);
   expect(r.logEvent).toBeLessThan(10 * slack);
   expect(r.delete20).toBeLessThan(250 * slack);
   expect(r.domNodes).toBeLessThan(40000);
