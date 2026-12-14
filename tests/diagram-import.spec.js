@@ -165,7 +165,11 @@ test('a plain picture has no diagram data; hostile files are refused or reduced 
   await openApp(page);
   expect((await convert(page, 'photo.png', pngWith([]))).format).toBeNull();
   expect((await convert(page, 'photo.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]))).format).toBeNull();
-  const evil = DRAWIO.replace('Orders DB', '&lt;img src=x onerror=window.__pwned=1&gt;DB').replace('<mxfile', '<!DOCTYPE x [<!ENTITY e "boom">]><mxfile');
+  const evil = DRAWIO.replace('Orders DB', '&lt;img src=x onerror=window.__pwned=1&gt;DB');
+  // A DOCTYPE with an internal subset (entity declarations) is refused outright (1.26.1).
+  const entity = await page.evaluate(async (t) => { try { await diagramFileToModel('evil.drawio', new TextEncoder().encode(t)); return null; } catch (e) { return e.message; } },
+    evil.replace('<mxfile', '<!DOCTYPE x [<!ENTITY e "boom">]><mxfile'));
+  expect(entity).toMatch(/entities/);
   const r = await convert(page, 'evil.drawio', Buffer.from(evil));
   expect(r.els.some(e => /<|onerror/.test(e.name) && !/^<img/.test(e.name))).toBe(false);
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
