@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-qx/liD4+gblsnJBIFrpbdg4zL+Tj6J1teugcYTpvgZM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -8348,7 +8348,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const id = toText(l.id).trim();
                 if (!LAYER_ID.test(id) || seen.has(id)) { ctx.warn(`Skipped a layer with a missing, invalid or duplicate id ("${id}").`); return; }
                 seen.add(id);
-                out.push({ id, name: toText(l.name).trim().slice(0, 60), visible: l.visible !== false, locked: l.locked === true });
+                out.push({ id, name: toText(l.name).trim().slice(0, 60), visible: !(l.visible === false || l.visible === 'false'), locked: l.locked === true || l.locked === 'true' });
             });
             const mainIdx = out.findIndex(l => l.id === 'main');
             const main = mainIdx >= 0 ? out.splice(mainIdx, 1)[0] : { ...DEFAULT_LAYER };
@@ -9877,9 +9877,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.assertValidOperatorProfileAuthentication();
                 const seenWelcome = localStorage.getItem('threat_tiger_welcome_seen') === 'true' || localStorage.getItem('license_accepted') === 'true';
                 if (!seenWelcome) this.helpModal.show();
-                this.resetUndoHistory();
                 try { this.refreshAppViewVisualWorkspace(); }
                 catch (err) { this.quarantineStoredSession(err); this.refreshAppViewVisualWorkspace(); }
+                this.resetUndoHistory();   // after the first render, which may fit lanes around their shapes
                 this.isCanvasUnsaved = false;
                 this.bindBeforeUnloadEvent();
             }
@@ -12668,7 +12668,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                             this.openCanvasMenuAt(held.target, held.x, held.y);
                         }, LONG_PRESS_MS);
                     } else if (touches.size === 2) {
-                        if (single) { single = null; clearTimeout(this.longPressTimer); this.cancelCanvasGesture(); }   // a second finger turns the drag into a pinch
+                        if (single) {   // a second finger turns the drag (or the hold) into a pinch
+                            if (single.menu) this.closeCanvasMenu();
+                            single = null; clearTimeout(this.longPressTimer); this.cancelCanvasGesture();
+                        }
                         pinch = { ...two(), zoom: this.zoomScale, panX: this.panX, panY: this.panY };
                     }
                 }, { passive: false });
@@ -12697,7 +12700,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!single || single.id !== ev.pointerId) return;
                     const s = single; single = null;
                     clearTimeout(this.longPressTimer);
-                    if (s.menu) return;   // the long press opened the menu; lifting the finger leaves it open
+                    if (s.menu) {
+                        // The long press opened the menu; lifting the finger leaves it open. The browser still sends a click
+                        // after the lift, and near an edge the menu opens under the finger: that click must not run an item.
+                        if (ev.type === 'pointerup') {
+                            const swallow = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); done(); };
+                            const done = () => { clearTimeout(timer); window.removeEventListener('click', swallow, true); };
+                            const timer = setTimeout(done, 700);
+                            window.addEventListener('click', swallow, true);
+                        }
+                        return;
+                    }
                     if (ev.type === 'pointercancel') { this.cancelCanvasGesture(); return; }
                     send('mouseup', window, { x: ev.clientX, y: ev.clientY }, s.empty ? 2 : 0);
                     if (s.empty && !s.moved) this.clearActiveSelectionPointers();   // a tap on empty canvas deselects
@@ -13229,6 +13242,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (this.blockedByReviewMode('group shapes')) return;
                 const gid = this.newGroupId(), set = new Set(ids);
                 this.state.elements.forEach(e => { if (set.has(e.id)) e.groupId = gid; });
+                this.pruneLoneGroups();   // a member left behind on a hidden layer would otherwise stay a group of one
                 this.logEvent('CHANGE', `Grouped ${ids.length} shapes`);
                 this.refreshAppViewVisualWorkspace();
             }
@@ -23133,6 +23147,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         .catch(e3 => console.warn('[ThreatTiger] Recovered data not saved to History', e3));
                 }
                 this.state = new ThreatModelSession();
+                if (this.undoBaseline !== undefined) this.resetUndoHistory();   // undo must never bring the broken model back
                 this.notify('Your saved model could not be opened, so a blank model was started. The old data was kept aside.', 'danger', {
                     label: 'Download old data', sticky: true,
                     onClick: () => {
