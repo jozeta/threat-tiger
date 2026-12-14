@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nbNxzi9Gx8oeqTsfqJul6Ccuw03Wz7n6KOQsklWjm6g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -8530,14 +8530,17 @@ Orders DB,down,datastore,App,,,</pre></div>
             '- Trust boundaries, network zones, groups or dashed areas that contain boxes: a subgraph with the area\'s name, e.g. subgraph DMZ["DMZ"] ... end.',
             '- Do not invent boxes, labels or connections that are not in the picture; leave out decoration and legends.'
         ].join('\n');
-        const DIAGRAM_LIMITS = { bytes: 15 * 1024 * 1024, inflated: 20 * 1024 * 1024, shapes: 2000, flows: 4000, label: 200 };
+        const DIAGRAM_LIMITS = { bytes: 15 * 1024 * 1024, inflated: 20 * 1024 * 1024, shapes: 2000, flows: 4000, cells: 8000, pages: 20, threats: 500, label: 200 };
         const DIAGRAM_STORE_WORDS = /\b(db|database|data ?base|data ?store|store|storage|bucket|s3|blob|queue|topic|cache|redis|table|ledger|vault|repository|repo|file ?share|warehouse|sql|postgres|mysql|mongo|dynamo|kafka)\b/i;
         const DIAGRAM_ACTOR_WORDS = /\b(user|users|customer|customers|client|clients|browser|admin|administrator|attacker|person|people|actor|partner|third[- ]party|mobile app|operator|employee|visitor)\b/i;
 
-        /** Plain text of a label that may hold HTML (draw.io html=1): tags dropped, entities decoded, whitespace folded. */
-        function diagramText(raw) {
+        /**
+         * Plain text of a label: control characters dropped, whitespace folded. Only a label marked as HTML (draw.io
+         * html=1) is parsed as HTML (tags dropped, entities decoded); any other label keeps its < and & as written.
+         */
+        function diagramText(raw, html = false) {
             let s = toText(raw);
-            if (/[<&]/.test(s)) {
+            if (html && /[<&]/.test(s)) {
                 const doc = new DOMParser().parseFromString(`<!doctype html><body>${s.replace(/<br\s*\/?>/gi, ' ').slice(0, 20000)}`, 'text/html');
                 s = doc.body ? doc.body.textContent || '' : '';
             }
@@ -8579,10 +8582,26 @@ Orders DB,down,datastore,App,,,</pre></div>
             for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
             return out;
         }
-        /** XML for DOMParser: every DOCTYPE is dropped (diagrams never need one), and entity declarations left over are refused. */
+        /**
+         * XML for DOMParser: a plain DOCTYPE is dropped (diagrams never need one); one with an internal subset ([…], where
+         * entities are declared) or an entity declaration refuses the file. One forward scan, no backtracking regex: a
+         * file full of unfinished DOCTYPEs must not freeze the tab.
+         */
+        const DIAGRAM_ENTITY_ERROR = 'The file declares XML entities, which diagrams never need, so it was not opened.';
         function diagramSafeXml(text) {
-            const t = text.replace(/<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/gi, '');
-            if (/<!(DOCTYPE|ENTITY)/i.test(t)) throw new Error('The file declares XML entities, which diagrams never need, so it was not opened.');
+            const find = /<!DOCTYPE/gi, parts = [];
+            let from = 0, m;
+            while ((m = find.exec(text))) {
+                let i = m.index + 9;
+                while (i < text.length && text[i] !== '>' && text[i] !== '[') i++;
+                if (i >= text.length) throw new Error('The file has an unfinished DOCTYPE, so it is not valid XML.');
+                if (text[i] === '[') throw new Error(DIAGRAM_ENTITY_ERROR);   // an internal subset: refused straight away
+                parts.push(text.slice(from, m.index));
+                from = i + 1; find.lastIndex = from;
+            }
+            parts.push(text.slice(from));
+            const t = parts.join('');
+            if (/<!ENTITY/i.test(t)) throw new Error(DIAGRAM_ENTITY_ERROR);
             return t;
         }
 
@@ -8608,9 +8627,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                     else if (type === 'zTXt') out.set(key, diagramUtf8(await diagramInflate(data.subarray(nul + 2), 'deflate', budget)));
                     else {
                         const compressed = data[nul + 1] === 1;
-                        let p = nul + 3; p = data.indexOf(0, p) + 1; p = data.indexOf(0, p) + 1;   // language tag, translated keyword
-                        if (p <= 0) continue;
-                        const body = data.subarray(p);
+                        const lang = data.indexOf(0, nul + 3);   // language tag, then the translated keyword, each ends in NUL
+                        const translated = lang < 0 ? -1 : data.indexOf(0, lang + 1);
+                        if (translated < 0) continue;   // malformed: skip the chunk rather than decode the wrong bytes
+                        const body = data.subarray(translated + 1);
                         out.set(key, diagramUtf8(compressed ? await diagramInflate(body, 'deflate', budget) : body));
                     }
                 } catch (err) { console.warn('[ThreatTiger] PNG text chunk not readable', key, err); }
@@ -8630,111 +8650,166 @@ Orders DB,down,datastore,App,,,</pre></div>
         }
 
         // ── draw.io ──
+        /** Arrow heads → which way a connection points: { reverse, both }. A head is any value but none / empty. */
+        function diagramDirection(startHead, endHead) {
+            return { reverse: startHead && !endHead, both: startHead && endHead };
+        }
+        /** "Imported the first 2000 shapes; 100 left out." when a cap was reached. */
+        const diagramCapNote = (n, cap, what) => (n > 0 ? `Imported the first ${cap} ${what}; ${n} left out.` : '');
+
+        /** The pages of a draw.io file → { pages: [{ name, model }], warnings }. A page that cannot be read is left out. */
         async function drawioModels(xmlText, budget) {
             const doc = new DOMParser().parseFromString(diagramSafeXml(xmlText), 'text/xml');
             if (doc.querySelector('parsererror')) throw new Error('The draw.io file is not valid XML.');
-            if (doc.documentElement.nodeName === 'mxGraphModel') return [{ name: '', model: doc.documentElement }];
-            const out = [];
-            for (const d of [...doc.getElementsByTagName('diagram')].slice(0, 20)) {
+            if (doc.documentElement.nodeName === 'mxGraphModel') return { pages: [{ name: '', model: doc.documentElement }], warnings: [] };
+            const out = [], warnings = [], diagrams = [...doc.getElementsByTagName('diagram')];
+            let unreadable = 0;
+            for (const [i, d] of diagrams.slice(0, DIAGRAM_LIMITS.pages).entries()) {
+                const name = diagramText(d.getAttribute('name'));
                 let model = d.getElementsByTagName('mxGraphModel')[0];
                 const packed = (d.textContent || '').trim();
                 if (!model && packed) {
-                    const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
-                    let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
-                    const inner = new DOMParser().parseFromString(diagramSafeXml(xml), 'text/xml');
-                    if (!inner.querySelector('parsererror')) model = inner.documentElement;
+                    try {
+                        const raw = diagramUtf8(await diagramInflate(Uint8Array.from(atob(packed), c => c.charCodeAt(0)), 'deflate-raw', budget));
+                        let xml = raw; try { xml = decodeURIComponent(raw); } catch { /* not URI-encoded */ }
+                        const inner = new DOMParser().parseFromString(diagramSafeXml(xml), 'text/xml');
+                        if (inner.querySelector('parsererror') || inner.documentElement.nodeName !== 'mxGraphModel') throw new Error('not a draw.io page');
+                        model = inner.documentElement;
+                    } catch (err) {
+                        if (budget.left < 0 || err.message === DIAGRAM_ENTITY_ERROR) throw err;   // too large or hostile: the whole file is refused
+                        unreadable++;
+                        warnings.push(`Page ${i + 1}${name ? ` ("${name}")` : ''} could not be read and was left out.`);
+                        continue;
+                    }
                 }
-                if (model && model.nodeName === 'mxGraphModel') out.push({ name: diagramText(d.getAttribute('name')), model });
+                if (model && model.nodeName === 'mxGraphModel') out.push({ name, model });
             }
-            return out;
+            if (!out.length && unreadable) throw new Error(`The draw.io file's ${unreadable === 1 ? 'page' : 'pages'} could not be read; the file may be damaged.`);
+            const extra = diagramCapNote(diagrams.length - DIAGRAM_LIMITS.pages, DIAGRAM_LIMITS.pages, 'pages');
+            if (extra) warnings.push(extra);
+            return { pages: out, warnings };
         }
 
-        function convertDrawioModels(pages) {
+        function convertDrawioModels({ pages, warnings: pageWarnings = [] }) {
             const model = { projectTitle: 'Imported draw.io diagram', elements: [], flows: [], threats: [], pages: [] };
-            const warnings = [];
-            let cellsSeen = 0;
+            const warnings = [...pageWarnings];
+            let cellsSeen = 0, cellsLeft = 0, shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
+            const token = (st, t) => new RegExp(`(^|;)${t}(;|$)`).test(st);
+            const styleValue = (st, key) => { const m = new RegExp(`(^|;)${key}=([^;]*)`).exec(st); return m ? m[2].trim() : null; };
+            const isHtml = (c) => token(c.style.toLowerCase(), 'html=1');
             pages.forEach((pg, pi) => {
                 const pageId = `p${pi + 1}`, offset = pi * PAGE_STRIDE;
                 model.pages.push({ id: pageId, name: pg.name || `Page ${pi + 1}`, offset });
                 // A cell may sit inside an <object>/<UserObject> wrapper that holds its id and label.
-                const cells = [...pg.model.getElementsByTagName('mxCell')].map(c => {
+                const all = [...pg.model.getElementsByTagName('mxCell')].map(c => {
                     const w = c.parentElement && ['object', 'UserObject'].includes(c.parentElement.nodeName) ? c.parentElement : null;
                     const geo = c.getElementsByTagName('mxGeometry')[0];
                     return { id: (w || c).getAttribute('id') || c.getAttribute('id'), parent: c.getAttribute('parent'), value: w ? (w.getAttribute('label') || w.getAttribute('value')) : c.getAttribute('value'),
                         style: c.getAttribute('style') || '', vertex: c.getAttribute('vertex') === '1', edge: c.getAttribute('edge') === '1', source: c.getAttribute('source'), target: c.getAttribute('target'),
                         x: Number(geo && geo.getAttribute('x')) || 0, y: Number(geo && geo.getAttribute('y')) || 0, w: Number(geo && geo.getAttribute('width')) || 0, h: Number(geo && geo.getAttribute('height')) || 0 };
-                }).filter(c => c.id).slice(0, Math.max(0, DIAGRAM_LIMITS.shapes * 4 - cellsSeen));
-                cellsSeen += cells.length;   // across all pages
+                }).filter(c => c.id);
+                const room = Math.max(0, DIAGRAM_LIMITS.cells - cellsSeen);   // across all pages
+                const cells = all.slice(0, room);
+                cellsLeft += all.length - cells.length; cellsSeen += cells.length;
                 const byId = new Map(cells.map(c => [c.id, c]));
-                const hasChildren = new Set(cells.filter(c => c.vertex).map(c => c.parent));
+                const kids = new Map();   // parent id → its child shapes
+                cells.filter(c => c.vertex).forEach(c => { if (!kids.has(c.parent)) kids.set(c.parent, []); kids.get(c.parent).push(c); });
                 const abs = (c, depth = 0) => {   // geometry is relative to a parent shape
                     const p = byId.get(c.parent);
                     if (!p || !p.vertex || depth > 20) return { x: c.x, y: c.y };
                     const q = abs(p, depth + 1); return { x: q.x + c.x, y: q.y + c.y };
                 };
+                // A table (shape=table) is one shape: its rows and cells are not shapes of their own.
+                const inTable = new Set();
+                cells.filter(c => c.vertex && token(c.style.toLowerCase(), 'shape=table')).forEach(t => (kids.get(t.id) || []).forEach(r => { inTable.add(r.id); (kids.get(r.id) || []).forEach(x => inTable.add(x.id)); }));
                 const edgeLabels = new Map();
-                cells.forEach(c => { const p = byId.get(c.parent); if (c.vertex && p && p.edge) { const t = diagramText(c.value); if (t) edgeLabels.set(p.id, t); } });
-                const ids = new Map();
-                cells.filter(c => c.vertex && !(byId.get(c.parent) || {}).edge).forEach(c => {
-                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) return;
-                    const st = c.style.toLowerCase(), name = diagramText(c.value);
-                    if (/^text;|(^|;)text(;|$)/.test(st) && !hasChildren.has(c.id)) {   // free text
-                        if (name) { const p = abs(c); model.elements.push({ id: `dio-${pi}-${model.elements.length}`, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, c.w), height: Math.max(30, c.h), pageId }); }
+                cells.forEach(c => { const p = byId.get(c.parent); if (c.vertex && p && p.edge) { const t = diagramText(c.value, isHtml(c)); if (t) edgeLabels.set(p.id, t); } });
+                const ids = new Map(), leftOut = new Set();
+                cells.filter(c => c.vertex && !(byId.get(c.parent) || {}).edge && !inTable.has(c.id)).forEach(c => {
+                    const st = c.style.toLowerCase(), name = diagramText(c.value, isHtml(c)), hasKids = kids.has(c.id);
+                    if (token(st, 'group')) return;   // a plain group (Ctrl+G) only holds its children together; they keep their place
+                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(c.id); return; }
+                    const p = abs(c), id = `dio-${pi}-${model.elements.length}`;
+                    if (/^text;|(^|;)text(;|$)/.test(st) && !hasKids) {   // free text
+                        if (name) model.elements.push({ id, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, c.w), height: Math.max(30, c.h), pageId });
                         return;
                     }
+                    if (token(st, 'shape=table')) {
+                        const grid = (kids.get(c.id) || []).map(r => (kids.get(r.id) || []).map(x => diagramText(x.value, isHtml(x))));
+                        model.elements.push({ id, type: 'table', name, x: p.x + offset, y: p.y, width: c.w || 360, height: c.h || 120, cells: grid.length ? grid : [['']], pageId });
+                        return;
+                    }
+                    const container = hasKids || token(st, 'container=1');
+                    const stroke = styleValue(st, 'strokecolor') !== 'none';
                     let type;
-                    if (/swimlane|container=1|group/.test(st) || hasChildren.has(c.id) || (/dashed=1/.test(st) && /fillcolor=none/.test(st))) type = 'boundary';
+                    if (/swimlane/.test(st) || (container && (name || (token(st, 'container=1') && stroke))) || (token(st, 'dashed=1') && styleValue(st, 'fillcolor') === 'none')) type = 'boundary';
+                    else if (container) return;   // an unlabelled, unframed holder of shapes: like a group
                     else if (/cylinder|datastore|database|shape=datastore|storage|disk/.test(st)) type = 'datastore';
                     else if (/umlactor|shape=actor|person|user/.test(st)) type = 'interactor';
                     else type = diagramTypeFromLabel(name);
-                    const p = abs(c), id = `dio-${pi}-${model.elements.length}`;
                     ids.set(c.id, id);
                     model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), x: p.x + offset, y: p.y, width: Math.max(type === 'interactor' ? 120 : 60, c.w || 160), height: Math.max(40, c.h || 80), pageId, secProps: {} });
                 });
                 let dropped = 0;
+                const comp = (id) => { const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
                 cells.filter(c => c.edge).forEach(c => {
-                    if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const comp = (id) => { const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
+                    if (leftOut.has(c.source) || leftOut.has(c.target)) { toLeftOut++; return; }
                     const s = comp(ids.get(c.source)), t = comp(ids.get(c.target));
                     if (!s || !t || s === t) { dropped++; return; }
-                    model.flows.push({ id: `dio-f-${pi}-${model.flows.length}`, sourceId: s, targetId: t, name: diagramText(c.value) || edgeLabels.get(c.id) || '', secProps: {} });
+                    if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                    const st = c.style.toLowerCase(), head = (k, fallback) => { const v = styleValue(st, k); return (v === null ? fallback : v) !== 'none' && v !== ''; };
+                    const dir = diagramDirection(head('startarrow', 'none'), head('endarrow', 'classic'));   // draw.io: an end arrow unless told otherwise
+                    model.flows.push({ id: `dio-f-${pi}-${model.flows.length}`, sourceId: dir.reverse ? t : s, targetId: dir.reverse ? s : t, isBidirectional: dir.both,
+                        name: diagramText(c.value, isHtml(c)) || edgeLabels.get(c.id) || '', secProps: {} });
                 });
                 if (dropped) warnings.push(`Left out ${dropped} connection(s) not attached to two shapes${pages.length > 1 ? ` on "${pg.name}"` : ''}.`);
             });
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} connection(s) to shapes that were left out.` : '',
+                diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'connections'), cellsLeft ? `The file has more than ${DIAGRAM_LIMITS.cells} cells; ${cellsLeft} were not read.` : ''].filter(Boolean).forEach(w => warnings.push(w));
             return { model, warnings };
         }
 
         // ── Excalidraw ──
         function convertExcalidraw(scene) {
             if (!isPlainObject(scene) || !Array.isArray(scene.elements)) throw new Error('This is not an Excalidraw drawing.');
-            const els = scene.elements.filter(e => isPlainObject(e) && !e.isDeleted).slice(0, DIAGRAM_LIMITS.shapes * 3);
+            const live = scene.elements.filter(e => isPlainObject(e) && !e.isDeleted), els = live.slice(0, DIAGRAM_LIMITS.cells);
             const byId = new Map(els.map(e => [toText(e.id), e]));
             const textOf = new Map();   // container id → its text
             els.forEach(e => { if (e.type === 'text' && e.containerId) textOf.set(toText(e.containerId), diagramText(e.text || e.originalText)); });
-            const model = { projectTitle: 'Imported Excalidraw drawing', elements: [], flows: [], threats: [] }, ids = new Map(), warnings = [];
+            const model = { projectTitle: 'Imported Excalidraw drawing', elements: [], flows: [], threats: [] }, ids = new Map(), warnings = [], leftOut = new Set();
             const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+            let shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
             els.forEach(e => {
-                if (model.elements.length >= DIAGRAM_LIMITS.shapes) return;
+                const shape = e.type === 'frame' || e.type === 'magicframe' || ['rectangle', 'ellipse', 'diamond'].includes(e.type) || (e.type === 'text' && !e.containerId);
+                if (!shape) return;
+                if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(toText(e.id)); return; }
                 const id = `exc-${model.elements.length}`, x = num(e.x), y = num(e.y), w = Math.abs(num(e.width)), h = Math.abs(num(e.height));
                 if (e.type === 'frame' || e.type === 'magicframe' || (e.type === 'rectangle' && e.strokeStyle === 'dashed' && !textOf.has(toText(e.id)))) {
                     ids.set(toText(e.id), id); model.elements.push({ id, type: 'boundary', name: diagramText(e.name) || textOf.get(toText(e.id)) || 'Trust zone', x, y, width: Math.max(80, w), height: Math.max(60, h) });
-                } else if (['rectangle', 'ellipse', 'diamond'].includes(e.type)) {
+                } else if (e.type !== 'text') {
                     const name = textOf.get(toText(e.id)) || '';
                     ids.set(toText(e.id), id); model.elements.push({ id, type: diagramTypeFromLabel(name), name: name || 'Component', x, y, width: Math.max(60, w), height: Math.max(40, h), secProps: {} });
-                } else if (e.type === 'text' && !e.containerId) {
+                } else {
                     const name = diagramText(e.text || e.originalText);
                     if (name) model.elements.push({ id, type: 'textbox', name, x, y, width: Math.max(80, w), height: Math.max(30, h) });
                 }
             });
             let dropped = 0;
             els.filter(e => e.type === 'arrow' || e.type === 'line').forEach(e => {
-                if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                const s = ids.get(toText(e.startBinding && e.startBinding.elementId)), t = ids.get(toText(e.endBinding && e.endBinding.elementId));
+                const sId = toText(e.startBinding && e.startBinding.elementId), tId = toText(e.endBinding && e.endBinding.elementId);
+                if (leftOut.has(sId) || leftOut.has(tId)) { toLeftOut++; return; }
+                const s = ids.get(sId), t = ids.get(tId);
                 const sEl = s && model.elements.find(x => x.id === s), tEl = t && model.elements.find(x => x.id === t);
                 if (!s || !t || s === t || sEl.type === 'boundary' || tEl.type === 'boundary') { if (e.type === 'arrow') dropped++; return; }
-                model.flows.push({ id: `exc-f-${model.flows.length}`, sourceId: s, targetId: t, name: textOf.get(toText(e.id)) || '', secProps: {} });
+                if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                // Excalidraw leaves out endArrowhead on old arrows (an arrow head by default); null means no head.
+                const endHead = e.endArrowhead === undefined ? e.type === 'arrow' : !!e.endArrowhead;
+                const dir = diagramDirection(!!e.startArrowhead, endHead);
+                model.flows.push({ id: `exc-f-${model.flows.length}`, sourceId: dir.reverse ? t : s, targetId: dir.reverse ? s : t, isBidirectional: dir.both, name: textOf.get(toText(e.id)) || '', secProps: {} });
             });
             if (dropped) warnings.push(`Left out ${dropped} arrow(s) not attached to two shapes.`);
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} arrow(s) to shapes that were left out.` : '',
+                diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'arrows'), live.length > els.length ? `The drawing has more than ${DIAGRAM_LIMITS.cells} parts; ${live.length - els.length} were not read.` : ''].filter(Boolean).forEach(w => warnings.push(w));
             if (!byId.size) warnings.push('The drawing is empty.');
             return { model, warnings };
         }
@@ -8750,24 +8825,39 @@ Orders DB,down,datastore,App,,,</pre></div>
             const model = { projectTitle: diagramText(td.summary.title) || 'Imported Threat Dragon model', scopeDefinition: long(td.summary.description) || 'Not Defined', participants: long(td.summary.owner, 300),
                 elements: [], flows: [], threats: [], pages: [] };
             const warnings = [];
-            let th = 0;
-            const addThreats = (list, ownerId) => (Array.isArray(list) ? list : []).slice(0, 500).forEach(t => {
-                if (!isPlainObject(t)) return;
-                const type = toText(t.type).trim(), cat = TD_CATEGORY[type.toLowerCase()];
-                const status = toText(t.status).toLowerCase();
-                const level = TD_LEVEL[toText(t.severity).toLowerCase()] || '3';
-                const mit = toText(t.mitigation).trim();
-                model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: toText(t.title).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
-                    status: status === 'mitigated' ? 'Mitigated / Resolved' : 'Open / Unmitigated', likelihood: level, impact: level,
-                    desc: [toText(t.description).trim(), cat ? '' : (type ? `Threat Dragon type: ${type}.` : ''), status === 'notapplicable' || status === 'not applicable' ? 'Marked not applicable in Threat Dragon.' : ''].filter(Boolean).join('\n\n').slice(0, 5000),
-                    mitigationExplanation: mit.slice(0, 5000) });
-            });
-            td.detail.diagrams.slice(0, 20).forEach((d, pi) => {
+            let th = 0, shapesLeft = 0, flowsLeft = 0, toLeftOut = 0;
+            const addThreats = (list, ownerId, ownerName) => {
+                const all = Array.isArray(list) ? list : [];
+                if (all.length > DIAGRAM_LIMITS.threats) warnings.push(`Imported the first ${DIAGRAM_LIMITS.threats} threats of "${ownerName || 'a component'}"; ${all.length - DIAGRAM_LIMITS.threats} left out.`);
+                all.slice(0, DIAGRAM_LIMITS.threats).forEach(t => {
+                    if (!isPlainObject(t)) return;
+                    const type = toText(t.type).trim(), cat = TD_CATEGORY[type.toLowerCase()];
+                    const status = toText(t.status).toLowerCase();
+                    const level = TD_LEVEL[toText(t.severity).toLowerCase()] || '3';
+                    const mit = toText(t.mitigation).trim();
+                    model.threats.push({ id: `th-${String(++th).padStart(3, '0')}`, title: toText(t.title).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Imported threat', category: cat || 'Tampering', elementId: ownerId,
+                        status: status === 'mitigated' ? 'Mitigated / Resolved' : 'Open / Unmitigated', likelihood: level, impact: level,
+                        desc: [toText(t.description).trim(), cat ? '' : (type ? `Threat Dragon type: ${type}.` : ''), status === 'notapplicable' || status === 'not applicable' ? 'Marked not applicable in Threat Dragon.' : ''].filter(Boolean).join('\n\n').slice(0, 5000),
+                        mitigationExplanation: mit.slice(0, 5000) });
+                });
+            };
+            // v2 keeps a cell's properties in cell.data, v1 on the cell itself.
+            const info = (c) => (isPlainObject(c.data) ? c.data : c);
+            /** Notes from the description, the protocol and why the part is out of scope; isDisabled for out of scope. */
+            const details = (c, flow) => {
+                const d = info(c), out = d.outOfScope === true;
+                const notes = [long(d.description), flow && long(d.protocol, 200) ? `Protocol: ${long(d.protocol, 200)}` : '', out ? `Out of scope${long(d.reasonOutOfScope) ? `: ${long(d.reasonOutOfScope)}` : '.'}` : '']
+                    .filter(Boolean).join('\n\n').slice(0, 5000);
+                return { notes, ...(out ? { isDisabled: true } : {}) };
+            };
+            const diagrams = td.detail.diagrams;
+            if (diagrams.length > DIAGRAM_LIMITS.pages) warnings.push(diagramCapNote(diagrams.length - DIAGRAM_LIMITS.pages, DIAGRAM_LIMITS.pages, 'diagrams'));
+            diagrams.slice(0, DIAGRAM_LIMITS.pages).forEach((d, pi) => {
                 if (!isPlainObject(d)) return;
                 const pageId = `p${pi + 1}`, offset = pi * PAGE_STRIDE;
                 model.pages.push({ id: pageId, name: diagramText(d.title) || `Diagram ${pi + 1}`, offset });
                 const cells = (Array.isArray(d.cells) ? d.cells : (isPlainObject(d.diagramJson) && Array.isArray(d.diagramJson.cells) ? d.diagramJson.cells : [])).filter(isPlainObject);
-                const ids = new Map();
+                const ids = new Map(), leftOut = new Set();
                 const kindOf = (c) => {
                     const s = toText(c.shape || c.type).toLowerCase(), dt = toText(c.data && c.data.type).toLowerCase();
                     if (/flow/.test(s) || dt === 'tm.flow') return 'flow';
@@ -8782,33 +8872,50 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const nameOf = (c) => diagramText((c.data && c.data.name) || (c.attrs && c.attrs.text && c.attrs.text.text) || (c.attrs && c.attrs.label && c.attrs.label.text) || '');
                 const pos = (c) => ({ x: Number(c.position && c.position.x) || 0, y: Number(c.position && c.position.y) || 0, w: Number(c.size && c.size.width) || 0, h: Number(c.size && c.size.height) || 0 });
                 cells.forEach(c => {
-                    const k = kindOf(c); if (!k || k === 'flow' || model.elements.length >= DIAGRAM_LIMITS.shapes) return;
+                    const k = kindOf(c); if (!k || k === 'flow') return;
+                    if (model.elements.length >= DIAGRAM_LIMITS.shapes) { shapesLeft++; leftOut.add(toText(c.id)); return; }
                     const id = `td-${pi}-${model.elements.length}`, p = pos(c), name = nameOf(c);
                     if (k === 'line') {
                         const a = c.source || {}, b = c.target || {};
                         if (!Number.isFinite(Number(a.x)) || !Number.isFinite(Number(b.x))) return;
-                        model.elements.push({ id, type: 'boundary_line', name: name || 'Trust boundary', x: Number(a.x) + offset, y: Number(a.y) || 0, x2: Number(b.x) + offset, y2: Number(b.y) || 0, pageId });
+                        const line = { id, type: 'boundary_line', name: name || 'Trust boundary', x: Number(a.x) + offset, y: Number(a.y) || 0, x2: Number(b.x) + offset, y2: Number(b.y) || 0, pageId };
+                        // A curved boundary: the middle vertex becomes the bend, so the curve passes through it
+                        // (the bend is the control point's offset from the middle of the line: twice the curve's own).
+                        const vs = (Array.isArray(c.vertices) ? c.vertices : []).filter(v => isPlainObject(v) && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)));
+                        if (vs.length) {
+                            const v = vs[Math.floor(vs.length / 2)];
+                            line.bendX = 2 * (Number(v.x) + offset - (line.x + line.x2) / 2); line.bendY = 2 * (Number(v.y) - (line.y + line.y2) / 2);
+                        }
+                        model.elements.push(line);
                         return;
                     }
                     if (k === 'text') { if (name) model.elements.push({ id, type: 'textbox', name, x: p.x + offset, y: p.y, width: Math.max(80, p.w), height: Math.max(30, p.h), pageId }); return; }
-                    const type = k === 'zone' ? 'boundary' : k;
+                    const type = k === 'zone' ? 'boundary' : k, d = info(c), secProps = {};
+                    if (type === 'datastore') {
+                        if (d.storesCredentials === true) secProps.storesCredentials = 'true';
+                        if (d.isEncrypted === true) secProps.encryptedAtRest = 'true';
+                    }
                     ids.set(toText(c.id), id);
-                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), notes: long(c.data && c.data.description), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps: {} });
-                    if (type !== 'boundary') addThreats((c.data && c.data.threats) || c.threats, id);
+                    model.elements.push({ id, type, name: name || (type === 'boundary' ? 'Trust zone' : 'Component'), ...details(c, false), x: p.x + offset, y: p.y, width: Math.max(60, p.w || 160), height: Math.max(40, p.h || 80), pageId, secProps });
+                    if (type !== 'boundary') addThreats((c.data && c.data.threats) || c.threats, id, name);
                 });
                 let dropped = 0;
                 cells.filter(c => kindOf(c) === 'flow').forEach(c => {
-                    if (model.flows.length >= DIAGRAM_LIMITS.flows) return;
-                    const end = (e) => { const id = ids.get(toText(e && (e.cell || e.id))); const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
+                    const ref = (e) => toText(e && (e.cell || e.id));
+                    if (leftOut.has(ref(c.source)) || leftOut.has(ref(c.target))) { toLeftOut++; return; }
+                    const end = (e) => { const id = ids.get(ref(e)); const el = id && model.elements.find(x => x.id === id); return el && el.type !== 'boundary' ? id : null; };   // a flow ends at a component, not a zone
                     const s = end(c.source), t = end(c.target);
                     if (!s || !t || s === t) { dropped++; return; }
-                    const id = `td-f-${pi}-${model.flows.length}`;
+                    if (model.flows.length >= DIAGRAM_LIMITS.flows) { flowsLeft++; return; }
+                    const id = `td-f-${pi}-${model.flows.length}`, d = info(c);
                     const label = nameOf(c) || diagramText(Array.isArray(c.labels) && c.labels[0] && (c.labels[0].attrs && c.labels[0].attrs.text ? c.labels[0].attrs.text.text : c.labels[0].text));
-                    model.flows.push({ id, sourceId: s, targetId: t, name: label, notes: long(c.data && c.data.description), isBidirectional: !!(c.data && c.data.isBidirectional === true), secProps: {} });
-                    addThreats((c.data && c.data.threats) || c.threats, id);
+                    model.flows.push({ id, sourceId: s, targetId: t, name: label, ...details(c, true), isBidirectional: d.isBidirectional === true,
+                        secProps: d.isEncrypted === true ? { encrypted: 'true' } : {} });
+                    addThreats((c.data && c.data.threats) || c.threats, id, label);
                 });
                 if (dropped) warnings.push(`Left out ${dropped} data flow(s) not attached to two components on "${diagramText(d.title)}".`);
             });
+            [diagramCapNote(shapesLeft, DIAGRAM_LIMITS.shapes, 'shapes'), toLeftOut ? `Left out ${toLeftOut} data flow(s) to shapes that were left out.` : '', diagramCapNote(flowsLeft, DIAGRAM_LIMITS.flows, 'data flows')].filter(Boolean).forEach(w => warnings.push(w));
             return { model, warnings };
         }
 
@@ -8844,11 +8951,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const svg = new DOMParser().parseFromString(diagramSafeXml(text), 'image/svg+xml').documentElement;
                 const content = svg && svg.getAttribute && svg.getAttribute('content');
                 if (content) found = await fromText(content);
-                const payload = /<!-- payload-start -->\s*([A-Za-z0-9+/=\s]+?)\s*<!-- payload-end -->/.exec(text);
-                if (!found && payload) {
+                // indexOf, not a regex: whitespace runs between the markers made the old pattern take minutes.
+                const START = '<!-- payload-start -->', start = text.indexOf(START), end = start < 0 ? -1 : text.indexOf('<!-- payload-end -->', start + START.length);
+                const payload = end < 0 ? null : text.slice(start + START.length, end);
+                if (!found && payload !== null && /^[A-Za-z0-9+/=\s]+$/.test(payload)) {
                     // Excalidraw writes a byte string (btoa): the compressed "encoded" part must stay one char per byte.
                     // An old, uncompressed payload is plain UTF-8 JSON.
-                    const bin = atob(payload[1].replace(/\s+/g, ''));
+                    const bin = atob(payload.replace(/\s+/g, ''));
                     let text = bin;
                     try { const o = JSON.parse(bin); if (!(isPlainObject(o) && typeof o.encoded === 'string')) text = diagramUtf8(latin1Bytes(bin)); } catch { text = diagramUtf8(latin1Bytes(bin)); }
                     found = { format: 'Excalidraw', convert: async () => convertExcalidraw(await excalidrawScene(text, budget)) };
@@ -8859,7 +8968,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (found && found.model === false) return { format: null, reason: found.reason, notDiagram: true };
             if (!found) return { format: null, reason: 'No diagram data this app can read was found in this file (Threat Dragon, draw.io or Excalidraw).' };
             const { model, warnings } = await found.convert();
-            const comps = model.elements.filter(e => !['boundary', 'boundary_line', 'textbox'].includes(e.type)).length;
+            const comps = model.elements.filter(e => !['boundary', 'boundary_line', 'textbox', 'table'].includes(e.type)).length;
             const counts = { components: comps, zones: model.elements.filter(e => e.type === 'boundary' || e.type === 'boundary_line').length, flows: model.flows.length, threats: model.threats.length, pages: (model.pages || []).length || 1 };
             if (!model.elements.length) return { format: found.format, reason: `The ${found.format} file has no shapes this app can use.` };
             return { format: found.format, model, counts, warnings };
@@ -22079,6 +22188,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 let found = null, readSeq = 0;
                 const reset = () => {
                     found = null; go.disabled = true;
+                    readSeq++;   // a read still running when the dialog is reset (closed, reopened) must not show its result
                     ['diagram-import-found', 'diagram-import-none', 'diagram-import-error'].forEach(id => $(id).classList.add('d-none'));
                     $('diagram-import-filename').textContent = ''; $('diagram-copy-status').textContent = '';
                 };
@@ -22099,12 +22209,13 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (!r.model) { showError(r.reason); return; }
                     found = { ...r, name: file.name };
                     const c = r.counts, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-                    $('diagram-import-found').textContent = `Found a ${r.format} diagram: ${plural(c.components, 'component')}, ${plural(c.zones, 'trust boundary')}`.replace('boundarys', 'boundaries')
+                    $('diagram-import-found').textContent = `Found ${/^[aeiou]/i.test(r.format) ? 'an' : 'a'} ${r.format} diagram: ${plural(c.components, 'component')}, ${plural(c.zones, 'trust boundary')}`.replace('boundarys', 'boundaries')
                         + `, ${plural(c.flows, 'data flow')}${c.threats ? `, ${plural(c.threats, 'threat')}` : ''}${c.pages > 1 ? ` on ${c.pages} pages` : ''}.${r.warnings.length ? ' ' + r.warnings.join(' ') : ''} Importing replaces the current model; it goes to History first.`;
                     $('diagram-import-found').classList.remove('d-none');
                     go.disabled = false;
                 };
                 $('btn-import-diagram').addEventListener('click', () => { reset(); bootstrap.Modal.getOrCreateInstance(modalEl).show(); setTimeout(() => drop.focus(), 200); });
+                modalEl.addEventListener('hidden.bs.modal', reset);
                 drop.addEventListener('click', () => fileInput.click());
                 drop.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fileInput.click(); } });
                 drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('border-primary'); });
@@ -22129,6 +22240,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 go.addEventListener('click', () => {
                     if (!found) return;
                     const f = found;
+                    found = null; go.disabled = true;   // a double click imports once
                     bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                     this.importWorkspaceJsonText(JSON.stringify(f.model), f.name);
                 });
