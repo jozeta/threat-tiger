@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.28.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.28.1** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,10 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.28.1**
+*   **Only while up follows the nodes:** a flow set to animate *Only while up* now moves while its connected nodes are up (the ones it follows, or both ends), and its own status check is switched off meanwhile, so the line never shows two animations.
+*   **No status dot on lines:** hover a data flow's line for its status; a rule's label still shows.
 
 **1.28.0**
 *   **Live status on icons:** the icon itself takes the status colour (or glows in it, your choice per shape) instead of showing a dot.
@@ -269,7 +273,7 @@ Hover the small dot on a shape to see its value, latency and time. Icon shapes (
 
 ### Traffic animation
 
-Select a data flow and, in **Properties → Traffic animation**, set *Animate* to *Always*, or to *Only while up* to animate it only while its status check says up (it stands still when down, unknown or when live status is off). Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. With **Follow status of** (*Start node*, *End node* or *Both*) the traffic follows a connected node's live status: it takes the colour of the node's matching rule and that rule's **Flows following this: speed** (*stopped*, slow, normal, fast, or *as set on the flow*). With *Both*, the node whose matching rule is further down its list wins (a tie goes to the start node). Without a match (no status check, waiting, stale, live status off) the flow keeps its own colour and speed; with *Only while up* it moves only while its own status is up and the followed speed is not *stopped*. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
+Select a data flow and, in **Properties → Traffic animation**, set *Animate* to *Always*, or to *Only while the connected nodes are up*. That mode uses the nodes chosen in *Follow status of*, or both ends when it is *Off* (then both must be up); a node is up when live status is on and its latest fresh result says up (up, ok, online, healthy, resolves, redirect, 2xx/3xx). It stands still when a node is down, has no data, is waiting or stale, has no status check, or when live status is off. While this mode is chosen the flow's own status check is off: it stays in the model but is greyed out in Properties and not run or drawn. Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. With **Follow status of** (*Start node*, *End node* or *Both*) the traffic follows a connected node's live status: it takes the colour of the node's matching rule and that rule's **Flows following this: speed** (*stopped*, slow, normal, fast, or *as set on the flow*). With *Both*, the node whose matching rule is further down its list wins (a tie goes to the start node). Without a match (no status check, waiting, stale, live status off) the flow keeps its own colour and speed; with *Only while up* it moves only while the followed node is up and its speed is not *stopped*. Data flows have no status dot: hover the line for its status. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
 
 ### Title block and legend
 

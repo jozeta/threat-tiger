@@ -254,21 +254,21 @@ test('animation and speed are set in the traffic section and repeated in the sta
   await expect(mode).toBeHidden();
 });
 
-test('"only while up" animates while the flow\'s status is up and stays still when down, unknown or with live status off', async ({ page }) => {
+test('"only while up" animates while the connected nodes are up (1.28.1) and stays still when down, unknown or with live status off', async ({ page }) => {
   const errors = trackPageErrors(page);
-  const src = await fakeSource(page, 'name,status\nOrders,up\n');
-  await open(page, model((m) => { m.flows[0].liveStatus = check('Orders'); m.flows[0].traffic = { on: true, speed: 'fast', style: 'dashes', when: 'up' }; }));
+  const src = await fakeSource(page, 'name,status\nAPI,up\nDB,up\n');
+  await open(page, model((m) => { m.elements[0].liveStatus = check('API'); m.elements[1].liveStatus = check('DB'); m.flows[0].traffic = { on: true, speed: 'fast', style: 'dashes', when: 'up' }; }));
   await expect(overlays(page, 'f-1')).toHaveCount(0);   // live status off: unknown, so still
   await liveOnAndRefresh(page);
   await expect(overlays(page, 'f-1')).toHaveCount(1);
   await expect(overlays(page, 'f-1')).toHaveClass(/tt-traffic-fast/);
-  src.body = 'name,status\nOrders,down\n';
+  src.body = 'name,status\nAPI,up\nDB,down\n';
   await page.evaluate(() => app.refreshLiveStatus({ manual: true }));
   await expect(overlays(page, 'f-1')).toHaveCount(0);
-  src.body = 'name,status\nOther,up\n';   // no row for the flow: unknown
+  src.body = 'name,status\nAPI,up\n';   // no row for DB: unknown
   await page.evaluate(() => app.refreshLiveStatus({ manual: true }));
   await expect(overlays(page, 'f-1')).toHaveCount(0);
-  src.body = 'name,status\nOrders,up\n';
+  src.body = 'name,status\nAPI,up\nDB,up\n';
   await page.evaluate(() => app.refreshLiveStatus({ manual: true }));
   await expect(overlays(page, 'f-1')).toHaveCount(1);
   await page.evaluate(() => app.setLiveStatus(false));
@@ -279,7 +279,7 @@ test('"only while up" animates while the flow\'s status is up and stays still wh
   expect(errors).toEqual([]);
 });
 
-test('"only while up" without a status check on the flow is still and never throws', async ({ page }) => {
+test('"only while up" without status checks on the nodes is still and never throws', async ({ page }) => {
   const errors = trackPageErrors(page);
   await open(page, model((m) => { m.flows[0].traffic = { on: true, speed: 'normal', style: 'dots', when: 'up' }; }));
   await page.evaluate(() => app.setLiveStatus(true, { refresh: false }));
