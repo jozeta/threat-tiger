@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hxuIrnUEbeuIFgTmB17l2O/N3VwfCLalHYlz+oYOOqI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LMkLHYGpdAPUnVQIZaP2GPyQCHMbClXJfVWtJvrnB30='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6659,7 +6659,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             const m = Math.max(4, Math.min(24, Math.min(w, h) * 0.08)), step = m * 2.4;
             const corners = [[m, m], [w - m, m], [w - m, h - m], [m, h - m]], pts = [];
             corners.forEach((a, i) => {
-                const b = corners[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.round(len / step));
+                const b = corners[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(80, Math.max(2, Math.round(len / step) || 2));   // bounded for huge stored sizes
                 for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
             });
             const f = (v) => Math.round(v * 10) / 10;

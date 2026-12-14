@@ -267,3 +267,12 @@ test('at 375 px the Mind map sub-group fits without sideways scrolling', async (
   });
   expect(r).toBe(true);
 });
+
+test('a huge boundary cloud from a stored model draws a bounded outline at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const t0 = Date.now();
+  await openApp(page, { session: demoSession((s) => { s.elements = [{ id: 'big', type: 'mm_boundary', name: 'Huge', x: 0, y: 0, width: 1e9, height: 1e9 }]; s.flows = []; s.threats = []; s.mitigations = []; }) });
+  const d = await page.locator('[data-id="big"] [data-dg-part="cloud"], #node-big [data-dg-part="cloud"]').first().getAttribute('d');
+  expect(Date.now() - t0).toBeLessThan(10000);
+  expect((d.match(/A/g) || []).length).toBeLessThanOrEqual(400);
+});
