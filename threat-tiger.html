@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RpMZ8H8rjkeBcZX/Wmb4GB48O1iokB/MFfB5+Tx5F/o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Dne84SWNH0n2Vr0wFmZHeyXfoJnidRy6u6L9AAgH818='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -1354,6 +1354,9 @@
         /* Dark Theme Overrides for Canvas */
         #canvas-svg .layer-hidden { display: none !important; }
         .page-link-badge { cursor: pointer; }
+        /* Lock position badge: a marker on the canvas only (not in exports or print), never in the way of a click. */
+        .lock-badge { pointer-events: none; }
+        @media print { .lock-badge { display: none; } }
         #page-tabs { position: absolute; top: .75rem; left: 1rem; z-index: 10; max-width: calc(100% - 260px); }
         #page-tabs .page-tab { font-size: 12px; padding: 3px 18px; min-width: 96px; border: 1px solid #dee2e6; background: #fff; border-radius: 6px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075); }
         #page-tabs .page-tab[aria-selected="true"] { border-color: #0d6efd; color: #0d6efd; font-weight: 600; background: #eef4ff; }
@@ -3062,6 +3065,7 @@
                 <button class="btn btn-sm btn-light border-0" data-align="bottom" title="Align bottom" aria-label="Align bottom"><i class="bi bi-align-bottom"></i></button>
                 <button class="btn btn-sm btn-light border-0" data-align="hspace" title="Space evenly across (3 or more)" aria-label="Space evenly across"><i class="bi bi-distribute-horizontal"></i></button>
                 <button class="btn btn-sm btn-light border-0" data-align="vspace" title="Space evenly down (3 or more)" aria-label="Space evenly down"><i class="bi bi-distribute-vertical"></i></button>
+                <button class="btn btn-sm btn-light border-0" data-action="lock" title="Lock position" aria-label="Lock position" aria-pressed="false"><i class="bi bi-lock" aria-hidden="true"></i></button>
             </div>
             <div class="position-absolute bottom-0 start-0 m-3 d-flex gap-2 bg-white p-1 rounded shadow-sm border"
                 style="z-index: 10;">
@@ -3483,6 +3487,9 @@
                                         id="props-btn-bring-front" title="Bring to Front"><i
                                             class="bi bi-box-arrow-up"></i> Front</button>
                                 </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 d-none" id="props-btn-lock" aria-pressed="false"
+                                    title="Keep the shape where it is: dragging, arrow keys, align and resize leave it alone, and box selection skips it"><i
+                                        class="bi bi-lock me-1" aria-hidden="true"></i><span>Lock position</span></button>
                             </div>
 
                             <div id="box-props-custom-image" class="d-none border rounded p-2 bg-light">
@@ -5331,6 +5338,7 @@
             <tr><td>Line up shapes</td><td>Select two or more: the align toolbar offers align left, centres, right, top, middles and bottom, and (with three or more) <em>Space evenly across</em> and <em>Space evenly down</em>.</td></tr>
             <tr><td>Copy a look</td><td>The <strong>format painter</strong> (the brush icon in the canvas toolbar): select <em>one</em> shape (the brush is greyed out until you do), click the brush, then click another shape of the same kind to copy its look: for flowchart, attack-tree and diagram shapes the fill, border, line width and 3D settings; for processes, data stores, external entities and infrastructure the display (card, icon only or circle badge), badge colours and icon colour. Its name, type, icon and security settings are never copied. Double-click the brush to paint several shapes; <kbd>Esc</kbd> stops. A click that changes nothing tells you why (a different kind of shape, or the same look already).</td></tr>
             <tr><td>Stack order</td><td>Properties → <em>Component Z-Depth / Order</em>: Back, Backward, Forward, Front.</td></tr>
+            <tr><td>Lock position</td><td><span class="tt-help-ui">Lock position</span> in the right-click menu, in Properties (under <em>Component Z-Depth / Order</em>) or in the align toolbar keeps a shape where it is: dragging (also as part of a group or selection, where the others move without it), the arrow keys, align and space evenly, resizing and a moving swimlane or lane leave it alone, and a selection box, <kbd>Ctrl/⌘</kbd>+<kbd>A</kbd> and its group skip it. A small padlock marks it on the canvas (not in exports or print). Click it to select it: its properties stay editable, flows to it keep working and <kbd>Delete</kbd> still deletes it. A copy starts unlocked. <span class="tt-help-ui">Unlock position</span> undoes it; both are undoable and saved with the model.</td></tr>
             <tr><td>Grid</td><td>The grid button: 10, 20 (default), 40 or 80 px, and <em>Snap to Grid</em> on or off.</td></tr>
             <tr><td>Dark canvas</td><td>The moon button switches the canvas between light and dark. PNG exports follow it.</td></tr>
             <tr><td>See the whole diagram</td><td>☰ → View → Canvas → <em>Show minimap</em>: a small map in the top-right corner; click or drag in it to move the view.</td></tr>
@@ -5577,7 +5585,7 @@
     <ul>
         <li><strong>Tiles:</strong> threats, critical, open critical / high, not fully mitigated, need review, components without threats, rule suggestions, flows crossing a boundary, marked not applicable, ignored, mitigations done, open threats without a mitigation.</li>
         <li><strong>Open risk heat map</strong> (likelihood × impact of the threats that are not mitigated; hover a cell for the count).</li>
-        <li><strong>Open suggestions</strong> for the whole model, filtered by component, STRIDE category or reason (<em>from switches, flows and boundaries</em> or <em>from the icon or name</em>), with <em>Add all</em>.</li>
+        <li><strong>Open suggestions</strong> for the whole model, filtered by component, STRIDE category or reason (<em>from switches, flows and boundaries</em> or <em>from the icon or name</em>), with <em>Add all</em>. Select one component or flow on the canvas and the list shows only its suggestions, under <em>Showing suggestions for …</em>; <span class="tt-help-ui">Show all</span> lists everything again until you select something else. With nothing, several items or a text or diagram shape selected, the list covers the whole model.</li>
         <li><strong>STRIDE coverage per component</strong>, <strong>Model checks</strong> (unconnected components, duplicate names, …) and the list of <strong>data flows crossing a trust boundary</strong>.</li>
         <li><strong>Attack paths</strong> from entry points to crown jewels.</li>
     </ul>
@@ -8148,7 +8156,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             const id = toText(raw.id).trim();
             if (!id) { ctx.warn(`Skipped a component without an id ("${toText(raw.name) || 'unnamed'}").`); return null; }
             const el = copyPlain(raw);
-            coerceFlags(el, raw, ['isDisabled', 'hideTextAndBox', 'disableIso']);
+            coerceFlags(el, raw, ['isDisabled', 'hideTextAndBox', 'disableIso', 'locked']);
+            if (!el.locked) delete el.locked;   // Lock position: stored only when on
             el.id = id;
             el.type = toText(raw.type) || 'process';
             if (el.type.startsWith('at_') && !ELEMENT_TYPES.has(el.type)) el.type = 'at_step';   // unknown attack-tree shape
@@ -10515,6 +10524,60 @@ Orders DB,down,datastore,App,,,</pre></div>
                 });
             }
 
+            /** A small padlock at the bottom-left corner of every locked shape (canvas only; exports and print drop it). */
+            applyLockBadges() {
+                const layer = this.dom.layerInteractiveHandles;
+                if (!layer) return;
+                layer.querySelectorAll('.lock-badge').forEach(n => n.remove());
+                const ns = 'http://www.w3.org/2000/svg';
+                this.state.elements.forEach(e => {
+                    if (!e.locked || !this.isItemVisible(e)) return;
+                    const h = e.type === 'boundary_line' ? 0 : toNumber(e.height, 80);
+                    const pt = this.projectCoordinates(toNumber(e.x, 0) + 2, toNumber(e.y, 0) + h - 2);
+                    const g = document.createElementNS(ns, 'g');
+                    g.setAttribute('class', 'lock-badge'); g.setAttribute('data-owner-id', e.id); g.setAttribute('aria-hidden', 'true');
+                    g.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+                    const c = document.createElementNS(ns, 'circle'); c.setAttribute('r', '8'); c.setAttribute('fill', '#495057'); c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', '1.5');
+                    // A padlock: body and shackle.
+                    const body = document.createElementNS(ns, 'rect'); body.setAttribute('x', '-3.5'); body.setAttribute('y', '-1'); body.setAttribute('width', '7'); body.setAttribute('height', '5'); body.setAttribute('rx', '1'); body.setAttribute('fill', '#fff');
+                    const shackle = document.createElementNS(ns, 'path'); shackle.setAttribute('d', 'M -2 -1 v -2 a 2 2 0 0 1 4 0 v 2'); shackle.setAttribute('fill', 'none'); shackle.setAttribute('stroke', '#fff'); shackle.setAttribute('stroke-width', '1.3');
+                    g.append(c, body, shackle);
+                    layer.appendChild(g);
+                });
+            }
+
+            /** Lock position on / off for the selected shapes: locks all when any is unlocked, else unlocks all. One undo step. */
+            toggleSelectionLock() {
+                const ids = new Set(this.state.selectedElementIds || []);
+                const items = this.state.elements.filter(e => ids.has(e.id));
+                if (!items.length) return;
+                const lock = items.some(e => !e.locked);
+                items.forEach(e => { if (lock) e.locked = true; else delete e.locked; });
+                const what = items.length === 1 ? `"${toText(items[0].name) || 'shape'}"` : `${items.length} shapes`;
+                this.logEvent('CHANGE', `${lock ? 'Locked' : 'Unlocked'} the position of ${what}`);
+                this.refreshAppViewVisualWorkspace();
+            }
+
+            /** Label and pressed state of the Lock position toggles (Properties, align toolbar) for the current selection. */
+            updateLockControls() {
+                const ids = new Set(this.state.selectedElementIds || []);
+                const items = this.state.selectedFlowId ? [] : this.state.elements.filter(e => ids.has(e.id));
+                const allLocked = items.length > 0 && items.every(e => e.locked);
+                const label = allLocked ? 'Unlock position' : 'Lock position', icon = allLocked ? 'bi-unlock' : 'bi-lock';
+                const pb = document.getElementById('props-btn-lock');
+                if (pb) {
+                    pb.classList.toggle('d-none', !items.length);
+                    pb.setAttribute('aria-pressed', String(allLocked));
+                    pb.querySelector('i').className = `bi ${icon} me-1`;
+                    pb.querySelector('span').textContent = label;
+                }
+                const tb = document.querySelector('#align-toolbar [data-action="lock"]');
+                if (tb) {
+                    tb.setAttribute('aria-pressed', String(allLocked)); tb.title = label; tb.setAttribute('aria-label', label);
+                    tb.querySelector('i').className = `bi ${icon}`;
+                }
+            }
+
             // Rename in place; while renaming, a small × in the tab's corner deletes the page (after a confirmation).
             startPageRename(btn, page) {
                 const wrap = document.createElement('span'); wrap.className = 'page-rename';
@@ -10634,6 +10697,9 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             isItemLocked(item) { return !!item && this.layerOf(item).locked === true; }
+
+            /** Kept where it is: the element's own Lock position, or a locked layer. Selection is unaffected by the first. */
+            isPositionLocked(item) { return !!item && (item.locked === true || this.isItemLocked(item)); }
 
             // After drawing: hide items on hidden layers and mark locked ones (the analysis is unaffected).
             applyLayerVisibility() {
@@ -11128,7 +11194,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     // The attack-path highlight is a view state: it never goes into an exported image.
                     clone.classList.remove('ap-active');
                     clone.querySelectorAll('.ap-dim, .ap-on').forEach(n => n.classList.remove('ap-dim', 'ap-on'));
-                    clone.querySelectorAll('.page-link-badge').forEach(n => n.remove());   // drill-down badges are controls, not content
+                    clone.querySelectorAll('.page-link-badge, .lock-badge').forEach(n => n.remove());   // drill-down and lock badges are controls, not content
                     clone.querySelectorAll('.flow-traffic').forEach(n => n.remove());   // traffic animation is a live view, not content
 
                     // 5. Setup clone dimensions & viewbox
@@ -11659,6 +11725,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('align-toolbar').addEventListener('keydown', (ev) => this.moveAlignToolbarFocus(ev));
                 document.querySelectorAll('#align-toolbar [data-align]').forEach(btn =>
                     btn.addEventListener('click', () => this.alignSelection(btn.dataset.align)));
+                document.querySelector('#align-toolbar [data-action="lock"]').addEventListener('click', () => this.toggleSelectionLock());
+                document.getElementById('props-btn-lock').addEventListener('click', () => this.toggleSelectionLock());
                 document.getElementById('btn-canvas-save-png').addEventListener('click', () => this.exportCanvasAsPng());
                 document.getElementById('btn-print-report').addEventListener('click', () => {
                     // Close the menu first: print() blocks, so an open dropdown would otherwise end up on paper.
@@ -13173,7 +13241,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (this.blockedByReviewMode('move shapes')) return true;
                     const step = (this.isSnappingActive ? this.gridSize : 10) * (ev.shiftKey ? 5 : 1);
                     const [dx, dy] = arrows[ev.key];
-                    const ids = new Set(this.state.selectedElementIds);
+                    const ids = new Set(this.state.selectedElementIds.filter(id => !this.isPositionLocked(this.state.elements.find(e => e.id === id))));
+                    if (!ids.size) return true;   // only locked shapes selected: nothing moves
                     this.state.elements.filter(e => ids.has(e.id)).forEach(e => {
                         e.x += dx * step; e.y += dy * step;
                         if (e.x2 !== undefined && e.y2 !== undefined) { e.x2 += dx * step; e.y2 += dy * step; }
@@ -13194,7 +13263,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const groups = new Set(this.state.elements.filter(e => ids.includes(e.id) && e.groupId).map(e => e.groupId));
                 if (!groups.size) return [...ids];
                 const out = new Set(ids);
-                this.state.elements.forEach(e => { if (e.groupId && groups.has(e.groupId) && this.isItemVisible(e)) out.add(e.id); });
+                // Locked members are not widened into a selection (a click on one still selects it, through ids).
+                this.state.elements.forEach(e => { if (e.groupId && groups.has(e.groupId) && this.isItemVisible(e) && !e.locked) out.add(e.id); });
                 return [...out];
             }
 
@@ -13210,7 +13280,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             /** Every shape on the current page that is on a visible layer. */
             selectAllOnPage() {
                 this.state.selectedFlowId = null;
-                this.state.selectedElementIds = this.state.elements.filter(e => this.isItemVisible(e)).map(e => e.id);
+                this.state.selectedElementIds = this.state.elements.filter(e => this.isItemVisible(e) && !e.locked).map(e => e.id);   // locked shapes: click them
                 this.refreshAppViewVisualWorkspace();
             }
 
@@ -13364,6 +13434,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     add('forward', 'bi-layer-forward', 'Bring forward', `${m}]`, () => this.reorderSelection('forward'));
                     add('backward', 'bi-layer-backward', 'Send backward', `${m}[`, () => this.reorderSelection('backward'));
                     add('back', 'bi-back', 'Send to back', `${m}${sh}[`, () => this.reorderSelection('back'));
+                    const anyUnlocked = this.state.elements.some(e => this.state.selectedElementIds.includes(e.id) && !e.locked);
+                    add('lock', anyUnlocked ? 'bi-lock' : 'bi-unlock', anyUnlocked ? 'Lock position' : 'Unlock position', '', () => this.toggleSelectionLock());
                     if (n >= 2 || grouped) sep();
                     if (n >= 2) add('group', 'bi-collection', 'Group', `${m}G`, () => this.groupSelection());
                     if (grouped) add('ungroup', 'bi-grid', 'Ungroup', `${m}${sh}G`, () => this.ungroupSelection());
@@ -13379,7 +13451,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     b.type = 'button'; b.className = 'dropdown-item'; b.setAttribute('role', 'menuitem'); b.dataset.action = it.action;
                     const ic = document.createElement('i'); ic.className = `bi ${it.icon}`; ic.setAttribute('aria-hidden', 'true');
                     const kbd = document.createElement('kbd'); kbd.textContent = it.key;
-                    b.append(ic, document.createTextNode(it.label), kbd);
+                    b.append(ic, document.createTextNode(it.label));
+                    if (it.key) b.appendChild(kbd);
                     b.addEventListener('click', () => { this.closeCanvasMenu(); it.run(); });
                     li.appendChild(b); nodes.push(li);
                 });
@@ -13478,6 +13551,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     }
                     if (pastedEl.name) pastedEl.name = pastedEl.name + " - copy";
                     delete pastedEl.layerId;   // stampLayers puts copies on the active layer
+                    delete pastedEl.locked;   // a copy lands somewhere new, to be placed: it starts unlocked
                     if (from && active) pastedEl.pageId = active.id; else delete pastedEl.pageId;   // unknown page: stampPages places it
                     // A page link points into the model it was copied from; in another model a page with the same id is a different page.
                     if ('linkedPageId' in pastedEl && !(this.clipboard.model === this.state && this.pageById(pastedEl.linkedPageId))) delete pastedEl.linkedPageId;
@@ -15156,7 +15230,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                         // Flowchart, attack-tree and diagram shapes: the canvas's own outline, scaled down.
                         const t = kind, d = (isDiagramShape(t) ? DIAGRAM_SHAPES[t] : fcLikeDefaults(t)) || FLOWCHART_DEFAULTS.fc_process;
                         const sample = e.sample || {}, fill = hex(sample.fcFillColor, d.fill), stroke = hex(sample.fcStrokeColor, d.stroke);
-                        const w = e.threeD ? 120 : d.w, h = e.threeD ? 100 : d.h, k = Math.min(20 / w, 14 / h);
+                        // 3D variants are drawn lower than the canvas's 120 × 100 box (about 60% of the old 14 px symbol), so they sit in the row.
+                        const w = e.threeD ? 120 : d.w, h = e.threeD ? 50 : d.h, k = Math.min(20 / w, 14 / h);
                         const inner = el('g', { transform: `translate(${x + (20 - w * k) / 2}, ${y - h * k / 2}) scale(${k})` });
                         try {
                             if (isDiagramShape(t)) this.renderDiagramShapeSvg(inner, t, w, h, fill, stroke, 1.4 / k, '', { type: t, ...(d.props || {}) }, true);
@@ -16479,6 +16554,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (bw < 5 || bh < 5) return;
                 this.state.selectedElementIds = []; this.state.selectedFlowId = null;
                 this.state.elements.forEach(el => {
+                    if (el.locked) return;   // a locked shape is selected by clicking it, never by the box
                     let x1 = el.x, y1 = el.y, x2 = el.x + (el.width || 240), y2 = el.y + (el.height || 80);
                     if (el.type === 'boundary_line') {   // a line's extent, not a default box at its start point
                         x1 = Math.min(el.x, el.x2); x2 = Math.max(el.x, el.x2); y1 = Math.min(el.y, el.y2); y2 = Math.max(el.y, el.y2);
@@ -17113,7 +17189,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         }
                     });
                     g.appendChild(mk('rect', { width: geo.w, height: geo.h }, 'tt-table-frame'));
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isItemLocked(t)) g.appendChild(this.ttResizeHandle(t, geo.w, geo.h));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isPositionLocked(t)) g.appendChild(this.ttResizeHandle(t, geo.w, geo.h));
                     this.attachNodeEventHandlersLayers(t, g);
                     this.dom.layerNodes.appendChild(g);
                 });
@@ -17188,7 +17264,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                             g.appendChild(mk('rect', { x: l.x + 3, y: l.y + 3, width: Math.max(0, l.w - 6), height: Math.max(0, l.h - 6), rx: 6, 'data-lane': hit }, 'tt-lane-drop'));
                         }
                     }
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isItemLocked(c)) g.appendChild(this.ttResizeHandle(c, w, h));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isPositionLocked(c)) g.appendChild(this.ttResizeHandle(c, w, h));
                     this.attachNodeEventHandlersLayers(c, g);
                     this.dom.layerSwimlanes.appendChild(g);
                 });
@@ -17203,7 +17279,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const bx = toNumber(box.x, 0), by = toNumber(box.y, 0), bw = toNumber(box.width, 0), bh = toNumber(box.height, 0);
                     els.forEach(e => {
                         if (dragIds.has(e.id) || e.pageId !== box.pageId || ['boundary_line', 'swimlane'].includes(e.type)) return;
-                        if (this.isItemLocked(e) || !this.isItemVisible(e)) return;   // locked or hidden layers stay put
+                        if (this.isPositionLocked(e) || !this.isItemVisible(e)) return;   // locked shapes and locked or hidden layers stay put
                         const w = e.width || 240, h = e.height || 80;
                         const whole = e.x >= bx && e.y >= by && e.x + w <= bx + bw && e.y + h <= by + bh;
                         const centre = e.x + w / 2 >= bx && e.x + w / 2 <= bx + bw && e.y + h / 2 >= by && e.y + h / 2 <= by + bh;
@@ -17513,7 +17589,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const newRowStarts = rowHeights.reduce((acc, h, i) => { acc.push(i ? acc[i - 1] + rowHeights[i - 1] : g.rowStarts[0]); return acc; }, []);
                     // Keep each node at its offset inside its cell (moving along with the cell), at least `pad` from the borders.
                     assigned.forEach(a => {
-                        if (this.isItemLocked(a.el)) return;   // a locked layer's shapes stay exactly where they are
+                        if (this.isPositionLocked(a.el)) return;   // locked shapes and a locked layer's shapes stay exactly where they are
                         a.el.x = newColStarts[a.c] + Math.max(pad, a.el.x - g.colStarts[a.c]);
                         a.el.y = newRowStarts[a.r] + Math.max(pad, a.el.y - g.rowStarts[a.r]);
                     });
@@ -18152,7 +18228,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                 // Filters (kept for the session only): component, STRIDE category and why it is suggested.
                 const flt = this.insightsFilter || (this.insightsFilter = { item: '', category: '', source: '' });
                 if (flt.item && !pending.some(f => f.item.id === flt.item)) flt.item = '';
-                const shown = pending.filter(f => (!flt.item || f.item.id === flt.item) && (!flt.category || f.rule.category === flt.category) && (!flt.source || f.source === flt.source))
+                // One selected threat-capable item (component or flow): only its suggestions, until "Show all" (which lasts
+                // until the selection changes). Nothing, several or a non-threat item selected: everything, as before.
+                const scopeItem = this.insightsSelectionItem();
+                if (!scopeItem || scopeItem.id !== this.insightsScopeShowAllFor) this.insightsScopeShowAllFor = null;
+                const scope = scopeItem && this.insightsScopeShowAllFor !== scopeItem.id ? scopeItem : null;
+                const shown = pending.filter(f => (scope ? f.item.id === scope.id : (!flt.item || f.item.id === flt.item)) && (!flt.category || f.rule.category === flt.category) && (!flt.source || f.source === flt.source))
                     .sort((a, b) => (a.source === 'model' ? 0 : 1) - (b.source === 'model' ? 0 : 1));
                 const rsHead = el('div', 'd-flex justify-content-between align-items-center mb-1 gap-2');
                 rsHead.appendChild(el('div', 'fw-bold small', `Threats suggested by your model (${pending.length} not yet in the register${shown.length !== pending.length ? `, ${shown.length} shown` : ''})`));
@@ -18161,6 +18242,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                     b.type = 'button'; b.id = 'btn-insights-add-all'; b.addEventListener('click', () => this.addRuleThreats(shown)); rsHead.appendChild(b);
                 }
                 rs.appendChild(rsHead);
+                if (scope) {
+                    const line = el('div', 'extra-small text-muted mb-1 d-flex flex-wrap align-items-center gap-1'); line.id = 'insights-selection-scope';
+                    line.setAttribute('role', 'status');
+                    const allBtn = el('button', 'btn btn-link btn-sm p-0 align-baseline extra-small', 'Show all'); allBtn.type = 'button'; allBtn.id = 'btn-insights-scope-all';
+                    allBtn.addEventListener('click', () => { this.insightsScopeShowAllFor = scope.id; this.renderInsights(); const next = document.getElementById('insights-filter-item') || document.getElementById('btn-insights-add-all'); if (next) next.focus(); });   // focus stays in the list's controls
+                    line.append(el('span', '', `Showing suggestions for ${toText(scope.name) || 'unnamed'}`), el('span', '', '·'), allBtn);
+                    rs.appendChild(line);
+                }
                 if (pending.length) {
                     const bar = el('div', 'd-flex flex-wrap gap-1 mb-1'); bar.id = 'insights-filters';
                     const mkSelect = (id, label, key, options) => {
@@ -18171,7 +18260,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     };
                     const items = [...new Map(pending.map(f => [f.item.id, f.item])).values()];
                     const count = (pred) => pending.filter(pred).length;
-                    mkSelect('insights-filter-item', 'Filter suggestions by component', 'item', [['', 'All components'], ...items.map(it => [it.id, `${toText(it.name) || 'unnamed'} (${count(f => f.item.id === it.id)})`])]);
+                    if (!scope) mkSelect('insights-filter-item', 'Filter suggestions by component', 'item', [['', 'All components'], ...items.map(it => [it.id, `${toText(it.name) || 'unnamed'} (${count(f => f.item.id === it.id)})`])]);
                     mkSelect('insights-filter-category', 'Filter suggestions by STRIDE category', 'category', [['', 'All categories'], ...STRIDE_CATEGORIES.filter(c => count(f => f.rule.category === c)).map(c => [c, `${c} (${count(f => f.rule.category === c)})`])]);
                     mkSelect('insights-filter-source', 'Filter suggestions by why they are suggested', 'source', [['', 'All reasons'], ['model', `From switches, flows and boundaries (${count(f => f.source === 'model')})`], ['recognised', `From the icon or name (${count(f => f.source === 'recognised')})`]]);
                     rs.appendChild(bar);
@@ -18179,7 +18268,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!findings.length) rs.appendChild(el('div', 'text-muted extra-small', 'No rule matches. Set security switches on components and flows (e.g. "encrypted", "stores PII") and draw trust boundaries to get suggestions.'));
                 else {
                     // Same behaviour as the Threat Templates panel: only open suggestions are listed.
-                    if (pending.length && !shown.length) rs.appendChild(el('div', 'text-muted extra-small', 'No open suggestions match these filters.'));
+                    if (pending.length && !shown.length) rs.appendChild(el('div', 'text-muted extra-small', scope ? `No open suggestions for ${toText(scope.name) || 'this item'}${flt.category || flt.source ? ' with these filters' : ''}.` : 'No open suggestions match these filters.'));
                     if (shown.length) {
                         const list = el('div', 'list-group list-group-flush border rounded'); list.id = 'insights-suggestion-list';
                         list.style.maxHeight = '340px'; list.style.overflowY = 'auto';
@@ -18278,6 +18367,15 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             /** The shapes that are parts of the modelled system (processes, stores, entities, infrastructure, images, flowchart shapes). */
             modelComponents() { return this.state.elements.filter(e => MODEL_COMPONENT_TYPES.has(e.type)); }
+
+            /** The one selected item that gets rule suggestions (a model component or a flow), or null. */
+            insightsSelectionItem() {
+                const s = this.state, ids = s.selectedElementIds || [];
+                if (s.selectedFlowId && !ids.length) return s.flows.find(f => f.id === s.selectedFlowId) || null;
+                if (ids.length !== 1 || s.selectedFlowId) return null;
+                const e = s.elements.find(x => x.id === ids[0]);
+                return e && MODEL_COMPONENT_TYPES.has(e.type) ? e : null;
+            }
 
             attackPathNames(path) {
                 const byId = new Map(this.state.elements.map(e => [e.id, e]));
@@ -18733,6 +18831,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.applyLayerVisibility();
                 this.applyAttackPathHighlight();
                 this.applyPageLinkBadges();
+                this.applyLockBadges();
                 this.applyLiveStatusOverlay();   // live status: indicators, labels, card colours
                 this.applyCanvasAccessibility();
                 this.renderMinimap();
@@ -18755,7 +18854,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     g.setAttribute('tabindex', '0');
                     g.setAttribute('role', 'button');
                     g.setAttribute('aria-pressed', this.state.selectedElementIds.includes(el.id) ? 'true' : 'false');
-                    g.setAttribute('aria-label', `${typeLabel[el.type] || (ATTACK_SHAPE_DEFAULTS[el.type] && ATTACK_SHAPE_DEFAULTS[el.type].label) || (isDiagramShape(el.type) && DIAGRAM_SHAPES[el.type].label) || el.type.replace(/^fc_/, 'Shape ').replace(/_/g, ' ')}: ${el.name || 'unnamed'}${n ? `, ${n} threat${n === 1 ? '' : 's'}` : ''}`);
+                    g.setAttribute('aria-label', `${typeLabel[el.type] || (ATTACK_SHAPE_DEFAULTS[el.type] && ATTACK_SHAPE_DEFAULTS[el.type].label) || (isDiagramShape(el.type) && DIAGRAM_SHAPES[el.type].label) || el.type.replace(/^fc_/, 'Shape ').replace(/_/g, ' ')}: ${el.name || 'unnamed'}${n ? `, ${n} threat${n === 1 ? '' : 's'}` : ''}${el.locked ? ', position locked' : ''}`);
                 });
                 const flowById = new Map(this.state.flows.map(f => [f.id, f]));
                 this.dom.svg.querySelectorAll('g[data-flow-id]').forEach(g => {
@@ -18916,7 +19015,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         g.appendChild(mainVLine);
                     }
 
-                    if (!this.isItemLocked(swim) && !this.state.reviewMode) this.appendSwimlaneResizeHandles(swim, g, totalW, totalH);
+                    if (!this.isPositionLocked(swim) && !this.state.reviewMode) this.appendSwimlaneResizeHandles(swim, g, totalW, totalH);
 
                     // Highlight the cell a dragged node will be dropped into.
                     const drop = this.swimlaneDropTarget;
@@ -18970,7 +19069,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     txt.setAttribute('fill', b.isDisabled ? '#6c757d' : '#b70918'); txt.setAttribute('font-size', '11px'); txt.setAttribute('font-weight', 'bold');
                     txt.textContent = b.name.toUpperCase(); g.appendChild(txt);
 
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode) g.appendChild(this.createResizeHandleSvgDOMItem(b));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !b.locked) g.appendChild(this.createResizeHandleSvgDOMItem(b));
                     this.attachNodeEventHandlersLayers(b, g); this.dom.layerBoundaries.appendChild(g);
                 });
 
@@ -18990,7 +19089,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     path.setAttribute('stroke-width', isSelected ? '4' : '3'); path.setAttribute('stroke-dasharray', '6,4');
                     gLine.appendChild(path);
 
-                    if (isSelected && !this.state.reviewMode) {
+                    if (isSelected && !this.state.reviewMode && !bl.locked) {   // a locked line keeps its ends and bend
                         const startH = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
                         startH.setAttribute('cx', bl.x); startH.setAttribute('cy', bl.y); startH.setAttribute('r', '6');
                         startH.setAttribute('fill', '#0d6efd'); startH.setAttribute('stroke', '#ffffff'); startH.setAttribute('stroke-width', '1.5');
@@ -19633,7 +19732,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         });
                     }
 
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !node.hideTextAndBox && !this.state.reviewMode) g.appendChild(this.createResizeHandleSvgDOMItem(rawNode));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !node.hideTextAndBox && !this.state.reviewMode && !rawNode.locked) g.appendChild(this.createResizeHandleSvgDOMItem(rawNode));
                     this.attachNodeEventHandlersLayers(rawNode, g); this.dom.layerNodes.appendChild(g);
 
                 });
@@ -19648,6 +19747,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 handle.setAttribute('class', 'canvas-resize-handle');
                 handle.addEventListener('mousedown', (ev) => {
                     ev.stopPropagation(); ev.preventDefault(); if (ev.button !== 0) return;
+                    if (this.isPositionLocked(this.state.elements.find(e => e.id === item.id))) return;   // Lock position: no resize
                     this.resizingElementId = item.id; this.resizeStartDims = { width: w, height: h };
                     this.resizeStartCanvasCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
                 }); return handle;
@@ -19671,14 +19771,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                     this.isDraggingElements = true;
                     this.dragStartCanvasCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
 
-                    const dragIds = new Set(this.state.selectedElementIds);
-                    this.state.selectedElementIds.forEach(id => {
+                    // Locked shapes stay where they are; the rest of the selection (or group) moves without them.
+                    const movable = this.state.selectedElementIds.filter(id => !this.isPositionLocked(this.state.elements.find(el => el.id === id)));
+                    const dragIds = new Set(movable);
+                    movable.forEach(id => {
                         const matched = this.state.elements.find(el => el.id === id);
                         if (matched && matched.type === 'swimlane' && matched.cellAssignments) {
                             matched.cellAssignments.forEach(assign => {
-                                // A lane carries its contents, except shapes on locked or hidden layers, which stay put.
+                                // A lane carries its contents, except locked shapes and shapes on locked or hidden layers, which stay put.
                                 const inner = this.state.elements.find(el => el.id === assign.id);
-                                if (inner && !this.isItemLocked(inner) && this.isItemVisible(inner)) dragIds.add(assign.id);
+                                if (inner && !this.isPositionLocked(inner) && this.isItemVisible(inner)) dragIds.add(assign.id);
                             });
                         }
                     });
@@ -20533,6 +20635,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             alignSelection(mode) {
                 if (this.blockedByReviewMode('align shapes')) return 0;
                 const moves = computeAlignment(this.alignableSelection(), mode);
+                // Locked shapes count as references (align to them) but never move.
+                this.state.elements.forEach(e => { if (e.locked && moves.has(e.id)) moves.delete(e.id); });
                 if (moves.size === 0) return 0;
                 this.state.elements.forEach(e => { const m = moves.get(e.id); if (m) { e.x = m.x; e.y = m.y; } });
                 this.layoutSwimlanes();   // the lanes' own adjustment belongs to the same undo step
@@ -20661,6 +20765,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             updatePropertiesInspectorViewCore() {
                 this.updateAlignToolbar();
+                this.updateLockControls();
                 this.updateFormatPainterButton();
                 const boxIds = ['box-props-node-type', 'box-props-standard-name', 'box-props-status-state', 'box-props-icon-customization', 'box-props-flow-routing', 'box-props-step-activity', 'box-props-text-offset', 'box-props-textbox-textarea', 'box-props-headline-customization', 'box-props-security', 'box-props-zdepth', 'box-props-custom-image', 'box-props-isometric-toggle', 'box-props-swimlane', 'box-props-flowchart'];
                 boxIds.push('box-props-table', 'box-props-lanes');   // table and lane containers
