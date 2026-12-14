@@ -188,6 +188,8 @@ test('the Import diagram dialog imports an embedded diagram and offers the promp
   await page.click('#btn-diagram-open-mermaid');
   await expect(page.locator('#modal-mermaid-import')).toBeVisible();
   await expect(page.locator('#mermaid-import-text')).toHaveValue(/A\[Client\]/);
+  // Bootstrap ignores Escape while the dialog is still fading in (slow CI runners): wait until it has finished opening.
+  await page.waitForFunction(() => { const m = bootstrap.Modal.getInstance(document.getElementById('modal-mermaid-import')); return m && !m._isTransitioning; });
   await page.keyboard.press('Escape');
   await expect(page.locator('#modal-mermaid-import')).toBeHidden();
 
