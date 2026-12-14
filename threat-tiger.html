@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-5efQSO8MzYSLswdNbOYqn7oswFoP9YXSfKAx5R5jp5o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-IO3OnZYAD+HqmE2D0X95r8hHhQ7FCl1I5Q7D7HV1Ka0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -331,6 +331,8 @@
         #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
         #props-live-rules .live-rule-pulse-speed { width: auto; flex: 0 1 7rem; min-width: 5.5rem; }
         #props-live-rules .live-rule-stroke-note { flex-basis: 100%; }
+        #props-live-rules .live-rule-traffic-wrap { flex: 1 1 12rem; min-width: 0; flex-wrap: wrap; }
+        #props-live-rules .live-rule-traffic-speed { width: auto; flex: 1 1 8rem; min-width: 7rem; }
         /* Status rule icon picker (1.27): a button on the rule, a searchable grid of the vendored Bootstrap Icons on document.body */
         #props-live-rules .live-rule-icon-btn { min-width: 2.4rem; height: 1.8rem; padding: 0 .4rem; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; }
         .live-rule-icon-unknown { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; border: 1px dashed currentColor; border-radius: 3px; font-size: .7rem; font-weight: 700; }
@@ -3404,7 +3406,16 @@
                                         <option value="up">Only while the status is up</option>
                                     </select>
                                 </div>
-                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the status is up</em> needs a status check on the flow and Live status on.</div>
+                                <div class="mt-2">
+                                    <label class="extra-small text-muted fw-bold mb-1" for="props-flow-traffic-follow">Follow status of</label>
+                                    <select class="form-select form-select-sm shadow-none" id="props-flow-traffic-follow">
+                                        <option value="off">Off</option>
+                                        <option value="source">Start node</option>
+                                        <option value="target">End node</option>
+                                        <option value="both">Both</option>
+                                    </select>
+                                </div>
+                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the status is up</em> needs a status check on the flow and Live status on. <em>Follow status of</em> takes the colour and speed of the node’s matching status rule.</div>
                             </div>
                             <!-- ── end traffic animation ── -->
 
@@ -5794,6 +5805,7 @@
         <figcaption><b>Figure 12.</b> Rule evaluation. Each rule sets a fill and a border (for a line: the line colour), an optional icon and a label.</figcaption>
     </figure>
     <p><strong>Icon shapes</strong> (Data Nodes &amp; Icons, infrastructure, Ready-made nodes and cloud icons shown as an icon) have no status dot: hover the icon itself for the value, latency and time. When a rule matches, the icon takes the rule’s fill colour (or its border colour if it has no fill). <span class="tt-help-ui">Icon style</span> chooses how: <em>Colour the icon</em> recolours it, and draws a picture icon as a one-colour silhouette; <em>Glow behind the icon</em> keeps the icon’s own colours and puts a soft glow in the rule’s colour behind it. With no match or while waiting, the icon keeps its own colours. Icons have no border, so the Border colour is greyed out for them (a stored one is kept).</p>
+    <p><strong>Flows following this: speed</strong> on a shape’s rule sets the traffic speed of data flows that follow the shape’s status (Traffic animation → <em>Follow status of</em>); those flows also take the rule’s colour.</p>
     <p><strong>Pulse:</strong> tick <span class="tt-help-ui">Pulse</span> on a rule and choose a speed (slow, normal, fast). While that rule matches, the shape or line glows in the rule’s colour, growing and fading; it stops when another rule matches or Live status is turned off. With <em>reduce motion</em> set in your system it shows a still glow, and PNG exports and printouts leave it out.</p>
     <p>Rule conditions: <em>equals</em>, <em>not equals</em>, <em>contains</em> (use <code>|</code> for alternatives such as <code>up|ok</code>), <em>&lt; number</em>, <em>&gt; number</em>, <em>latency &gt; ms</em>, <em>latency &lt; ms</em>, <em>no data / error</em> and <em>anything else</em>. <span class="tt-help-ui">Add rule</span> adds one; <span class="tt-help-ui">Default rules</span> restores the defaults for the kind of check.</p>
     <h4>4. Test the check</h4>
@@ -5906,6 +5918,7 @@ Orders DB,down,datastore,App,,,</pre></div>
     <div class="tt-help-kicker">Live data</div>
     <h3 id="help-h-traffic" tabindex="-1"><i class="bi bi-three-dots" aria-hidden="true"></i>Traffic animation</h3>
     <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast: half, normal and double speed), a <strong>Style</strong> (moving dashes or moving dots) and when to <strong>Animate</strong>: always, or only while the flow’s live status is up (see Live status). Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
+    <p><strong>Follow status of</strong> (Start node, End node or Both) makes the traffic follow a connected node’s live status: it takes the colour of the node’s matching rule (fill, else border) and that rule’s <em>Flows following this: speed</em> (stopped, slow, normal or fast; <em>As set on the flow</em> keeps the flow’s own speed, and <em>stopped</em> shows the plain line). With <em>Both</em>, the node whose matching rule is further down its list wins (later rules are usually the worse states); a tie goes to the start node. When the node has no status check, nothing matches, it is waiting or stale, or Live status is off, the flow keeps its own colour and speed. Combined with <em>Only while the status is up</em>, traffic moves only while the flow’s own status is up and the followed node’s speed is not stopped.</p>
     <p>☰ → View → Canvas → <em>Animate traffic</em> pauses every animation (remembered in this browser), and with <em>reduce motion</em> set in your system the lines stay still. PNG exports and printouts show the plain diagram.</p>
 </section>
 
@@ -6895,10 +6908,15 @@ Orders DB,down,datastore,App,,,</pre></div>
         // Speeds are 0.5x / 1x / 2x. when: 'up' (1.27) animates only while the flow's live status is up; absent = always.
         const TRAFFIC_SPEEDS = ['slow', 'normal', 'fast'];
         const TRAFFIC_STYLES = ['dashes', 'dots'];
+        // follow (1.28): the traffic takes the colour and the rule's trafficSpeed of the start node, the end node or both
+        // (the later matching rule wins, a tie goes to the start node); absent = the flow's own colour and speed.
+        const TRAFFIC_FOLLOW = ['source', 'target', 'both'];
+        const LIVE_TRAFFIC_SPEEDS = ['stopped', 'slow', 'normal', 'fast'];   // a status rule's speed for the flows that follow it
         function normalizeTraffic(raw) {
             if (!isPlainObject(raw)) return null;
             const t = { on: raw.on === true, speed: TRAFFIC_SPEEDS.includes(raw.speed) ? raw.speed : 'normal', style: TRAFFIC_STYLES.includes(raw.style) ? raw.style : 'dashes' };
             if (raw.when === 'up') t.when = 'up';
+            if (TRAFFIC_FOLLOW.includes(raw.follow)) t.follow = raw.follow;   // 1.28: follow a connected node's live status
             return t;
         }
         /** The animation choice shown in Properties: 'off', 'always' or 'up'. */
@@ -9338,6 +9356,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (label) out.label = label;
             if (r.pulse === true) out.pulse = true;   // 1.28: the item pulses while this rule matches
             if (LIVE_PULSE_SPEEDS.includes(r.pulseSpeed) && r.pulseSpeed !== 'normal') out.pulseSpeed = r.pulseSpeed;
+            if (LIVE_TRAFFIC_SPEEDS.includes(r.trafficSpeed)) out.trafficSpeed = r.trafficSpeed;   // 1.28: absent = as set on the flow
             return out;
         }
         /** A shape's or flow's status check { enabled, check, rules }, or undefined when it is not an object. */
@@ -14602,7 +14621,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const g = svg.querySelector(`g[data-flow-id="${CSS.escape(f.id)}"]`), path = g && g.querySelector('path.flow-line');
                     if (!path) return;
                     const r = look.state === 'match' ? look.rule : null;
-                    if (r && r.stroke) g.querySelectorAll('path.flow-traffic').forEach(p => p.setAttribute('stroke', r.stroke));   // traffic animation follows the line
+                    if (r && r.stroke) g.querySelectorAll('path.flow-traffic:not([data-follow])').forEach(p => p.setAttribute('stroke', r.stroke));   // traffic animation follows the line
                     let pt;
                     try { const len = path.getTotalLength(); pt = path.getPointAtLength(len * (toNumber(f.textOffset, 0.5) < 0.45 ? 0.72 : 0.28)); } catch { return; }
                     if (r && r.pulse && (r.stroke || r.fill)) {   // pulse (1.28): the line glows and fades
@@ -15001,6 +15020,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                     pulse.addEventListener('change', () => set({ pulse: pulse.checked ? true : undefined }));
                     speed.addEventListener('change', () => set({ pulseSpeed: speed.value === 'normal' ? undefined : speed.value }));
                     pulseRow.append(pulseWrap, speed);
+                    if (!isFlow) {   // 1.28: the speed of flows that follow this node while this rule matches
+                        const tsWrap = field('label', 'extra-small text-muted d-flex align-items-center gap-1 live-rule-traffic-wrap');
+                        const tsText = document.createElement('span'); tsText.textContent = 'Flows following this: speed';
+                        const ts = field('select', 'form-select form-select-sm shadow-none live-rule-traffic-speed', { 'aria-label': `Rule ${i + 1}: flows following this: speed` });
+                        [['', 'As set on the flow'], ['stopped', 'Stopped'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].forEach(([v, t]) => ts.append(new Option(t, v)));
+                        ts.value = r.trafficSpeed || '';
+                        ts.addEventListener('change', () => set({ trafficSpeed: ts.value || undefined }));
+                        tsWrap.append(tsText, ts);
+                        pulseRow.append(tsWrap);
+                    }
                     li.append(head, top, fx, pulseRow);
                     return li;
                 });
@@ -16010,6 +16039,11 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('props-flow-traffic-style').addEventListener('change', (ev) => {
                     if (TRAFFIC_STYLES.includes(ev.target.value)) edit({ style: ev.target.value }, `style ${ev.target.value}`);
                 });
+                const followLabel = { off: 'follows no node', source: 'follows the start node', target: 'follows the end node', both: 'follows both nodes' };
+                document.getElementById('props-flow-traffic-follow').addEventListener('change', (ev) => {   // 1.28
+                    const v = ev.target.value;
+                    if (Object.prototype.hasOwnProperty.call(followLabel, v)) edit({ follow: v === 'off' ? undefined : v }, followLabel[v]);
+                });
                 const whenLabel = { always: 'always', up: 'only while the status is up', off: 'off' };
                 document.getElementById('props-flow-traffic-when').addEventListener('change', (ev) => {
                     if (ev.target.value === 'always' || ev.target.value === 'up') edit({ when: ev.target.value }, whenLabel[ev.target.value]);
@@ -16057,7 +16091,29 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const t = Object.assign({}, isPlainObject(f.traffic) ? f.traffic : null, isPlainObject(ov) ? ov : null);
                 if (t.on !== true || f.isDisabled) return null;   // a disabled flow carries no traffic
                 if (t.when === 'up' && !this.liveFlowIsUp(f)) return null;   // only while up: still when down or unknown
-                return { speed: TRAFFIC_SPEEDS.includes(t.speed) ? t.speed : 'normal', style: TRAFFIC_STYLES.includes(t.style) ? t.style : 'dashes' };
+                // Following a node (1.28): its matching rule's speed overrides the flow's; 'stopped' draws no moving traffic.
+                // Together with "only while up" both must allow it: the flow's own status up AND the followed speed not stopped.
+                const rule = this.flowFollowRule(f, t);
+                if (rule && rule.trafficSpeed === 'stopped') return null;
+                const speed = rule && TRAFFIC_SPEEDS.includes(rule.trafficSpeed) ? rule.trafficSpeed : (TRAFFIC_SPEEDS.includes(t.speed) ? t.speed : 'normal');
+                return { speed, style: TRAFFIC_STYLES.includes(t.style) ? t.style : 'dashes', colour: rule ? (rule.fill || rule.stroke || '') : '' };
+            }
+
+            /**
+             * The matching status rule of the node a flow's traffic follows (traffic.follow), or null: no follow, or no
+             * match there (no status check, no match, pending, stale, live status off). Both: the rule with the higher
+             * index in its node's list wins (later rules are usually worse); a tie goes to the start node.
+             */
+            flowFollowRule(f, t) {
+                if (!t || !TRAFFIC_FOLLOW.includes(t.follow)) return null;
+                let best = null;
+                (t.follow === 'both' ? [f.sourceId, f.targetId] : [t.follow === 'source' ? f.sourceId : f.targetId]).forEach(id => {
+                    const el = this.state.elements.find(e => e.id === id), look = el ? this.liveLookFor(el) : null;
+                    if (!look || look.state !== 'match') return;
+                    const idx = el.liveStatus.rules.indexOf(look.rule);
+                    if (!best || idx > best.idx) best = { idx, rule: look.rule };
+                });
+                return best ? best.rule : null;
             }
 
             /**
@@ -16073,7 +16129,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                     p.setAttribute('d', pathD);
                     p.setAttribute('class', `flow-traffic tt-traffic-${t.style} tt-traffic-${t.speed}${extra}`);
-                    p.setAttribute('stroke', line.getAttribute('stroke'));
+                    p.setAttribute('stroke', t.colour || line.getAttribute('stroke'));   // colour: a liveColor() #hex of the followed node's rule
+                    if (t.colour) p.setAttribute('data-follow', 'true');   // the flow's own status colour does not repaint it
                     p.setAttribute('stroke-width', String(t.style === 'dots' ? w + 3 : w + 2));
                     p.setAttribute('aria-hidden', 'true');
                     g.appendChild(p);
@@ -16091,8 +16148,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const t = normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' };
                 document.getElementById('props-flow-traffic-switch').checked = t.on;
                 const speed = document.getElementById('props-flow-traffic-speed'), style = document.getElementById('props-flow-traffic-style'), when = document.getElementById('props-flow-traffic-when');
-                speed.value = t.speed; style.value = t.style; when.value = t.when === 'up' ? 'up' : 'always';
-                speed.disabled = style.disabled = when.disabled = !t.on;
+                const follow = document.getElementById('props-flow-traffic-follow');
+                speed.value = t.speed; style.value = t.style; when.value = t.when === 'up' ? 'up' : 'always'; follow.value = t.follow || 'off';
+                speed.disabled = style.disabled = when.disabled = follow.disabled = !t.on;
                 document.getElementById('props-live-anim').value = trafficMode(t);
                 const liveSpeed = document.getElementById('props-live-anim-speed');
                 liveSpeed.value = t.speed; liveSpeed.disabled = !t.on;

@@ -20,6 +20,21 @@ Short design, agreed in chat on 14 December 2026. Minor release.
    the item pulses: a soft glow in the rule's colour that grows and fades. All live-status items (icons, cards,
    badges, flowchart shapes, flows). Stops when another rule matches or live status is off; respects
    prefers-reduced-motion; never in PNG/SVG exports or print.
+4. **Flow traffic follows a connected node's status:** in a flow's Traffic animation, *Follow status of*: Off (default,
+   as before) / Start node / End node / Both, stored as `traffic.follow: 'source' | 'target' | 'both'` (absent = off,
+   validated).
+   - Colour: the moving traffic takes the colour of the followed node's matching rule (fill, else border). With *Both*,
+     the end whose matching rule has the higher index in its rule list wins (a later rule is usually worse); a tie goes
+     to the start node.
+   - Speed: every status rule gets *Flows following this: speed*, `trafficSpeed: 'stopped' | 'slow' | 'normal' | 'fast'`
+     (absent = as set on the flow, validated). The followed node's matching rule overrides the flow's own speed;
+     *stopped* draws no moving traffic (the plain line, as *Only while up* does when the flow is down).
+   - Fallback: the followed node has no status check, no match, is pending or stale, or Live status is off → the flow's
+     own colour and speed.
+   - With *Only while up* (the flow's own status): the flow animates only when its own status is up **and** the followed
+     node's speed is not *stopped*.
+   - The Animate traffic switch and prefers-reduced-motion still apply; nothing in PNG exports or print. Updated on every
+     live refresh, also when only the node's look changed.
 
 ## Approaches
 

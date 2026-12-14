@@ -165,7 +165,7 @@ function attributeContextModel() {
     s.legend = { showTitleBlock: true, showLegend: true, title: INJ[0], columns: INJ[3], position: INJ[1], x: INJ[3], y: INJ[2], locked: INJ[0],
       items: { 'type:process': { show: true, label: INJ[1] }, 'type:datastore': { show: INJ[2], label: INJ[2] }, flow: { show: true, label: INJ[3] }, [INJ[1]]: { show: false, label: INJ[0] } } };
     s.flows.forEach((f) => { f.name = INJ[1]; f.ports = INJ[2]; f.color = INJ[3]; f.thickness = INJ[3]; f.secProps = Object.assign({}, f.secProps, { [INJ[2]]: 'true' }); });
-    s.flows.forEach((f, i) => { f.traffic = i % 2 ? { on: true, speed: INJ[1], style: INJ[3], when: INJ[2] } : { on: INJ[0], speed: 'fast', style: INJ[2], when: INJ[1] }; });   // traffic animation (when: 1.27)
+    s.flows.forEach((f, i) => { f.traffic = i % 2 ? { on: true, speed: INJ[1], style: INJ[3], when: INJ[2], follow: INJ[1] } : { on: INJ[0], speed: 'fast', style: INJ[2], when: INJ[1], follow: INJ[3] }; });   // traffic animation (when: 1.27, follow: 1.28)
     s.mitigations = [
       { id: 'M-1', title: INJ[1], desc: INJ[2], owner: INJ[0], status: INJ[1], ticketUrl: 'https://example.test/" data-injected="url' },
       { id: 'M-2', title: INJ[0], desc: '', owner: '', status: 'Implemented', ticketUrl: 'javascript:void(0)' },
@@ -180,7 +180,7 @@ function attributeContextModel() {
     s.flows[0].liveStatus = { enabled: true, check: { kind: INJ[1], key: INJ[2] }, rules: [{ when: 'else', label: INJ[2], stroke: INJ[3] }, { when: INJ[1], label: INJ[0] }] };
     // 1.28: an icon shape's status tooltip, icon style and the pulse fields.
     s.elements.push({ id: 'el-live-icon', type: 'infrastructure', name: INJ[1], x: 5600, y: 3000, width: 80, height: 70, icon: 'bi-router', secProps: {},
-      liveStatus: { enabled: true, iconStyle: INJ[2], check: { kind: 'source', sourceId: 'src-x', key: INJ[0] }, rules: [{ when: 'else', fill: INJ[3], stroke: '#dc3545', pulse: true, pulseSpeed: INJ[1] }] } });
+      liveStatus: { enabled: true, iconStyle: INJ[2], check: { kind: 'source', sourceId: 'src-x', key: INJ[0] }, rules: [{ when: 'else', fill: INJ[3], stroke: '#dc3545', pulse: true, pulseSpeed: INJ[1], trafficSpeed: INJ[0] }] } });
     s.elements.push({ id: 'el-live-stencil', type: 'infrastructure', name: INJ[0], x: 5800, y: 3000, width: 80, height: 70, display: 'icon', secProps: {},
       stencilIcon: `data:image/svg+xml;base64,PHN2Zy8+${INJ[1]}`, liveStatus: { enabled: true, check: { kind: 'source', sourceId: 'src-x', key: INJ[2] }, rules: [{ when: 'else', fill: '#dc3545', pulse: INJ[0], pulseSpeed: 'fast' }] } });
     s.threats.push({ id: 'T-proc', title: INJ[2], category: 'Spoofing', status: 'Mitigated / Resolved', elementId: proc.id, desc: INJ[1], mitigationExplanation: INJ[0], likelihood: 4, impact: 4, mitigationIds: ['M-1'] });
