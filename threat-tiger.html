@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ElSNCB6p5fHnxZRc+9gKDfHB0u0GJDoeXRbW7IxLaT0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zTPHtidvMCEFm8PjtcjCKOPgznV7wQ7TjTErdA1ZnlY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -10255,6 +10255,18 @@ Orders DB,down,datastore,App,,,</pre></div>
                 return { x: el.x + dx, y: el.y + dy };
             }
 
+            /** The shape a connector end dropped at `pt` attaches to: the topmost in model order, except that a backdrop
+             *  (boundary cloud) loses to any other shape under the pointer. Areas, text and lanes are never targets. */
+            connectTargetAt(pt, excludeId) {
+                let hit = null, backdrop = null;
+                this.state.elements.forEach(el => {
+                    if (el.id === excludeId || ['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
+                    if (!this.isItemVisible(el) || !this.isPointInsideElement(el, pt)) return;
+                    if (DIAGRAM_BACKDROP_TYPES.has(el.type)) backdrop = el; else hit = el;
+                });
+                return hit || backdrop;
+            }
+
             isPointInsideElement(el, canvasSpaceCoords) {
                 let w = el.width || 240;
                 let h = el.height || 80;
@@ -10330,6 +10342,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                         addPoint(el.x + w, el.y);
                         addPoint(el.x, el.y + h);
                         addPoint(el.x + w, el.y + h);
+                        if (el.type === 'mm_summary') {   // its name is drawn beside it (renderDiagramShapeText): from x + w + 8, up to 3 lines
+                            const lines = this.wrapDiagramText(el.name, 160, 12).slice(0, 3);
+                            if (lines.length) {
+                                const lw = Math.max(...lines.map(l => l.length)) * 12 * 0.62, lh = lines.length * 15;
+                                addPoint(el.x + w + 8 + lw, el.y + h / 2 - lh / 2);
+                                addPoint(el.x + w + 8 + lw, el.y + h / 2 + lh / 2);
+                            }
+                        }
                     }
                 });
 
@@ -12736,16 +12756,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                             }
                             else if (this.activeFlowDragMode === 'flow_source' || this.activeFlowDragMode === 'flow_target') {
                                 // Find if mouse is over any element
-                                let hoverEl = null;
                                 // The flow's other end is excluded (no self-loops), as are shapes on hidden layers.
                                 const otherEnd = this.activeFlowDragMode === 'flow_source' ? flow.targetId : flow.sourceId;
-                                this.state.elements.forEach(el => {
-                                    if (['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
-                                    if (el.id === otherEnd || !this.isItemVisible(el)) return;
-                                    if (this.isPointInsideElement(el, canvasSpaceCoords)) {
-                                        hoverEl = el;
-                                    }
-                                });
+                                const hoverEl = this.connectTargetAt(canvasSpaceCoords, otherEnd);
 
                                 if (hoverEl) {
                                     // Snap to closest anchor on hovered node
@@ -13117,11 +13130,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (this.isDrawingPhantomWire) {
                         this.isDrawingPhantomWire = false; this.dom.phantomWire.setAttribute('visibility', 'hidden');
                         const canvasSpaceCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
-                        let dropTargetId = null;
-                        this.state.elements.forEach(el => {
-                            if (el.id === this.phantomWireSourceId || ['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
-                            if (this.isItemVisible(el) && this.isPointInsideElement(el, canvasSpaceCoords)) dropTargetId = el.id;
-                        });
+                        const dropTarget = this.connectTargetAt(canvasSpaceCoords, this.phantomWireSourceId);
+                        const dropTargetId = dropTarget ? dropTarget.id : null;
                         const press = this.phantomWirePress; this.phantomWirePress = null;
                         const isClick = press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < 5;
                         const srcEl = this.state.elements.find(e => e.id === this.phantomWireSourceId);
@@ -13489,6 +13499,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const [dx, dy] = arrows[ev.key];
                     const ids = new Set(this.state.selectedElementIds.filter(id => !this.isPositionLocked(this.state.elements.find(e => e.id === id))));
                     if (!ids.size) return true;   // only locked shapes selected: nothing moves
+                    this.ttAddContainerContents(ids);   // as with the mouse: containers and boundary clouds carry their contents
                     this.state.elements.filter(e => ids.has(e.id)).forEach(e => {
                         e.x += dx * step; e.y += dy * step;
                         if (e.x2 !== undefined && e.y2 !== undefined) { e.x2 += dx * step; e.y2 += dy * step; }
@@ -21125,7 +21136,19 @@ Orders DB,down,datastore,App,,,</pre></div>
                 // Locked shapes count as references (align to them) but never move.
                 this.state.elements.forEach(e => { if (e.locked && moves.has(e.id)) moves.delete(e.id); });
                 if (moves.size === 0) return 0;
-                this.state.elements.forEach(e => { const m = moves.get(e.id); if (m) { e.x = m.x; e.y = m.y; } });
+                // A moved container or boundary cloud carries its contents by the same offset (contents found before
+                // anything moves; contents that are aligned themselves keep their own position).
+                const carried = new Map();
+                this.state.elements.forEach(box => {
+                    const m = moves.get(box.id);
+                    if (!m || !(LANE_CONTAINER_TYPES.has(box.type) || DIAGRAM_BACKDROP_TYPES.has(box.type))) return;
+                    const inside = new Set([box.id]); this.ttAddContainerContents(inside); inside.delete(box.id);
+                    inside.forEach(id => { if (!moves.has(id) && !carried.has(id)) carried.set(id, { dx: m.x - box.x, dy: m.y - box.y }); });
+                });
+                this.state.elements.forEach(e => {
+                    const m = moves.get(e.id), c = carried.get(e.id);
+                    if (m) { e.x = m.x; e.y = m.y; } else if (c) { e.x += c.dx; e.y += c.dy; }
+                });
                 this.layoutSwimlanes();   // the lanes' own adjustment belongs to the same undo step
                 const label = { left: 'left', center: 'centres', right: 'right', top: 'top', middle: 'middles', bottom: 'bottom', hspace: 'spaced across', vspace: 'spaced down' }[mode];
                 this.logEvent('CHANGE', `Aligned ${moves.size} element${moves.size === 1 ? '' : 's'} (${label})`);

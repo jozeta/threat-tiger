@@ -276,3 +276,81 @@ test('a huge boundary cloud from a stored model draws a bounded outline at once'
   expect(Date.now() - t0).toBeLessThan(10000);
   expect((d.match(/A/g) || []).length).toBeLessThanOrEqual(400);
 });
+
+// Review fixes: a boundary cloud listed after the topics it surrounds must not win their hit tests.
+const toClient = (page, x, y) => page.evaluate(([x, y]) => {
+  const a = window.app, r = a.dom.svg.getBoundingClientRect();
+  return { x: r.left + a.panX + x * a.zoomScale, y: r.top + a.panY + y * a.zoomScale };
+}, [x, y]);
+const cloudAfterTopics = (page) => setup(page, [
+  shape('mm_central', 0, { x: 100, y: 300, width: 220, height: 110 }),
+  shape('mm_main', 1, { x: 700, y: 320, width: 170, height: 60 }),
+  shape('mm_subtopic', 2, { x: 700, y: 500, width: 140, height: 40 }),
+  shape('mm_boundary', 3, { x: 600, y: 250, width: 400, height: 360 }),   // added last: after the topics in model order
+], [{ id: 'F', name: 'f', sourceId: 's-mm_central', targetId: 's-mm_main', sourceAnchor: 'right', targetAnchor: 'left' }]);
+
+test('a new connector dropped on a topic inside a boundary cloud attaches to the topic, not the cloud', async ({ page }) => {
+  await cloudAfterTopics(page);
+  await page.evaluate(() => { const a = window.app; a.state.flows = []; a.refreshAppViewVisualWorkspace(); a.isDrawingPhantomWire = true; a.phantomWireSourceId = 's-mm_central'; a.phantomWireSourceAnchor = 'right'; a.phantomWirePress = null; });
+  const p = await toClient(page, 770, 520);   // inside the subtopic, inside the cloud
+  await page.mouse.move(p.x, p.y); await page.mouse.up();
+  expect(await page.evaluate(() => app.state.flows.map((f) => [f.sourceId, f.targetId]))).toEqual([['s-mm_central', 's-mm_subtopic']]);
+  // Only the cloud under the pointer: the cloud is still a valid target.
+  await page.evaluate(() => { const a = window.app; a.isDrawingPhantomWire = true; a.phantomWireSourceId = 's-mm_central'; a.phantomWireSourceAnchor = 'right'; a.phantomWirePress = null; });
+  const q = await toClient(page, 940, 430);
+  await page.mouse.move(q.x, q.y); await page.mouse.up();
+  expect(await page.evaluate(() => app.state.flows.map((f) => f.targetId))).toEqual(['s-mm_subtopic', 's-mm_boundary']);
+});
+
+test('dragging a flow end onto a topic inside a boundary cloud reconnects it to the topic, not the cloud', async ({ page }) => {
+  await cloudAfterTopics(page);
+  const s = await toClient(page, 1200, 150);   // empty canvas: hold the button down as a real drag does
+  await page.mouse.move(s.x, s.y); await page.mouse.down();
+  await page.evaluate(() => { const a = window.app; a.isBoxSelecting = false; a.activeFlowDragMode = 'flow_target'; a.activeFlowDragId = 'F'; a.flowDragInitialState = { sourceId: 's-mm_central', sourceAnchor: 'right', targetId: 's-mm_main', targetAnchor: 'left' }; });
+  const p = await toClient(page, 770, 520);
+  await page.mouse.move(p.x - 20, p.y); await page.mouse.move(p.x, p.y, { steps: 4 }); await page.mouse.up();
+  expect(await page.evaluate(() => app.state.flows[0].targetId)).toBe('s-mm_subtopic');
+});
+
+test('arrow keys and align move a boundary cloud together with the shapes inside it', async ({ page }) => {
+  await setup(page, [
+    shape('mm_main', 0, { x: 200, y: 200, width: 170, height: 60 }),
+    shape('mm_subtopic', 1, { x: 220, y: 300, width: 140, height: 40, locked: true }),
+    shape('mm_boundary', 2, { x: 100, y: 100, width: 420, height: 280 }),
+    shape('mm_note', 3, { x: 900, y: 600, width: 150, height: 110 }),
+  ]);
+  const pos = () => page.evaluate(() => Object.fromEntries(app.state.elements.map((e) => [e.id, [e.x, e.y]])));
+  await page.evaluate(() => app.handleElementSelectionEvent('s-mm_boundary'));
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  const before = await pos();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const after = await pos();
+  const dx = after['s-mm_boundary'][0] - before['s-mm_boundary'][0], dy = after['s-mm_boundary'][1] - before['s-mm_boundary'][1];
+  expect(dx).toBeGreaterThan(0); expect(dy).toBeGreaterThan(0);
+  expect(after['s-mm_main']).toEqual([before['s-mm_main'][0] + dx, before['s-mm_main'][1] + dy]);
+  expect(after['s-mm_subtopic']).toEqual(before['s-mm_subtopic']);   // locked shapes stay put
+  expect(after['s-mm_note']).toEqual(before['s-mm_note']);
+  // Align right: the cloud moves to the note's right edge and takes the topic with it.
+  await page.evaluate(() => { app.state.selectedElementIds = ['s-mm_boundary', 's-mm_note']; app.alignSelection('right'); });
+  const aligned = await pos();
+  const adx = aligned['s-mm_boundary'][0] - after['s-mm_boundary'][0];
+  expect(adx).not.toBe(0);
+  expect(aligned['s-mm_main']).toEqual([after['s-mm_main'][0] + adx, after['s-mm_main'][1]]);
+  expect(aligned['s-mm_subtopic']).toEqual(before['s-mm_subtopic']);
+});
+
+test('the summary bracket\'s label beside it counts toward the drawing bounds (export, fit, minimap)', async ({ page }) => {
+  await setup(page, [
+    shape('mm_main', 0, { x: 100, y: 100, width: 170, height: 60 }),
+    shape('mm_summary', 1, { x: 400, y: 80, width: 40, height: 140, name: 'A long summary label that wraps' }),
+  ]);
+  const bb = await page.evaluate(() => app.getIsometricBoundingBox());
+  // The label starts at x + w + 8 and the longest of its lines is about 160 px at 12 px.
+  expect(bb.maxX).toBeGreaterThanOrEqual(400 + 40 + 8 + 120);
+  const label = await page.locator('[data-id="s-mm_summary"] text').evaluateAll((ts) => Math.max(...ts.map((t) => t.getBBox().x + t.getBBox().width)));
+  expect(bb.maxX).toBeGreaterThanOrEqual(400 + label);
+  // Without a name, nothing is added.
+  await page.evaluate(() => { app.state.elements[1].name = ''; });
+  expect(await page.evaluate(() => app.getIsometricBoundingBox().maxX)).toBe(440);
+});
