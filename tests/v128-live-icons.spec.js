@@ -178,6 +178,9 @@ test('each rule has a Pulse switch and a Pulse speed', async ({ page }) => {
 test('a rule row with the new controls fits a 375 px screen', async ({ page }) => {
   await open(page, model());
   await page.setViewportSize({ width: 375, height: 740 });
+  // A narrow window collapses the side panels (after the resize settles); open Properties the way a phone user does.
+  await page.waitForFunction(() => app.isRightCollapsed === true);
+  await page.evaluate(() => app.toggleRightPanel());
   await selectEl(page, 'n-gw');
   await page.evaluate(() => document.getElementById('box-props-live-status').scrollIntoView());
   const row = page.locator('#props-live-rules .live-rule-row').first();
