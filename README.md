@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.27.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.28.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,11 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.28.0**
+*   **Live status on icons:** the icon itself takes the status colour (or glows in it, your choice per shape) instead of showing a dot.
+*   **Pulse:** a status rule can make its shape or flow pulse while it matches, at the speed you choose.
+*   **Traffic that follows a node's status:** a flow's moving traffic can take the colour and speed of its start or end node's status.
 
 **1.27.0**
 *   **Lock position:** a locked shape stays put (drag, arrow keys, align, layout, resize) and is skipped by box selection, but can still be clicked and edited. Right-click → *Lock position*.
@@ -235,7 +240,7 @@ Shapes and lines behave as usual until you tick **Status check** in Properties; 
 4. **Rules** run top to bottom and the first match wins: *equals*, *not equals*, *contains* (use `|` for alternatives such as `up|ok`), *less / greater than* a number, *latency above / below* a number of milliseconds, *no data / error*, and *anything else*. Each rule sets a fill, a border (for a line: the line colour), an optional icon (click the icon button to search every Bootstrap icon) and a label. Add as many as you need.
 5. **Start it** with **☰ → View → Canvas → Live status** (or the switch in Settings). The first time a host is needed, Settings lists it and asks you to allow it: nothing is contacted before that, so a model from someone else cannot make your browser call addresses you did not approve. The refresh interval is 60 seconds by default (at least 10) and can be set per source; *Refresh now* checks at once, and checking pauses while the tab is hidden.
 
-Hover the small dot on a shape to see its value, latency and time. Grey means waiting for approval, or data older than twice the interval. Sources and rules are saved in the model and its exports (a colleague gets them); the results never are. State changes such as up → down are written to the activity log.
+Hover the small dot on a shape to see its value, latency and time. Icon shapes (icons, infrastructure and cloud icons) have no dot: hover the icon, which takes the matching rule's fill colour. Their **Icon style** is *Colour the icon* (picture icons become a one-colour silhouette) or *Glow behind the icon* (the icon keeps its colours with a glow in the rule's colour); the Border colour does not apply to icons. Tick **Pulse** on a rule (speed slow, normal or fast) to make the shape or line glow and fade while that rule matches; with *reduce motion* it is a still glow, and PNG exports and printouts leave it out. Grey means waiting for approval, or data older than twice the interval. Sources and rules are saved in the model and its exports (a colleague gets them); the results never are. State changes such as up → down are written to the activity log.
 
 ### Building a diagram from a status file
 
@@ -264,7 +269,7 @@ Hover the small dot on a shape to see its value, latency and time. Grey means wa
 
 ### Traffic animation
 
-Select a data flow and, in **Properties → Traffic animation**, set *Animate* to *Always*, or to *Only while up* to animate it only while its status check says up (it stands still when down, unknown or when live status is off). Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
+Select a data flow and, in **Properties → Traffic animation**, set *Animate* to *Always*, or to *Only while up* to animate it only while its status check says up (it stands still when down, unknown or when live status is off). Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. With **Follow status of** (*Start node*, *End node* or *Both*) the traffic follows a connected node's live status: it takes the colour of the node's matching rule and that rule's **Flows following this: speed** (*stopped*, slow, normal, fast, or *as set on the flow*). With *Both*, the node whose matching rule is further down its list wins (a tie goes to the start node). Without a match (no status check, waiting, stale, live status off) the flow keeps its own colour and speed; with *Only while up* it moves only while its own status is up and the followed speed is not *stopped*. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
 
 ### Title block and legend
 
