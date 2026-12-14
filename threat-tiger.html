@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ivr/iJklHQ39iXKH5I6vLiZrKE/ywHaOTHFSw4XxjjA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ImTEPJhwSezDsjE12qtanlJ6ZM0Hnb40eGT70GG7Kiw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -318,7 +318,18 @@
         .live-status-ind circle:first-of-type { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
         #props-live-rules .live-rule-when { width: auto; flex: 1 1 8rem; min-width: 7rem; }
         #props-live-rules .live-rule-value { flex: 1 1 6rem; min-width: 5rem; width: auto; }
-        #props-live-rules .live-rule-icon, #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
+        #props-live-rules .live-rule-label { flex: 1 1 7rem; min-width: 6rem; width: auto; }
+        /* Status rule icon picker (1.27): a button on the rule, a searchable grid of the vendored Bootstrap Icons on document.body */
+        #props-live-rules .live-rule-icon-btn { min-width: 2.4rem; height: 1.8rem; padding: 0 .4rem; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; }
+        .live-rule-icon-unknown { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; border: 1px dashed currentColor; border-radius: 3px; font-size: .7rem; font-weight: 700; }
+        .live-icon-picker { position: fixed; z-index: 2000; display: flex; flex-direction: column; color: #212529; }
+        .live-icon-picker[hidden] { display: none; }
+        .live-icon-picker .live-icon-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+        .live-icon-picker .live-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; margin-bottom: .5rem; }
+        .live-icon-picker .live-icon-cell { min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 1.15rem; color: inherit; padding: 0; }
+        .live-icon-picker .live-icon-cell:hover, .live-icon-picker .live-icon-cell:focus-visible { border-color: #0d6efd; background: #e7f1ff; outline: none; }
+        .live-icon-picker .live-icon-cell[aria-pressed="true"] { border-color: #198754; background: #d1e7dd; }
+        .live-icon-picker .live-icon-cell[hidden] { display: none; }
         #props-live-rules .live-rule-btn { padding: 0 .4rem; }
         #props-live-rules .form-control-color { width: 2.2rem; height: 1.8rem; padding: .1rem; }
         .live-interval-input { width: 7rem; }
@@ -1354,6 +1365,9 @@
         /* Dark Theme Overrides for Canvas */
         #canvas-svg .layer-hidden { display: none !important; }
         .page-link-badge { cursor: pointer; }
+        /* Lock position badge: a marker on the canvas only (not in exports or print), never in the way of a click. */
+        .lock-badge { pointer-events: none; }
+        @media print { .lock-badge { display: none; } }
         #page-tabs { position: absolute; top: .75rem; left: 1rem; z-index: 10; max-width: calc(100% - 260px); }
         #page-tabs .page-tab { font-size: 12px; padding: 3px 18px; min-width: 96px; border: 1px solid #dee2e6; background: #fff; border-radius: 6px; box-shadow: 0 .125rem .25rem rgba(0,0,0,.075); }
         #page-tabs .page-tab[aria-selected="true"] { border-color: #0d6efd; color: #0d6efd; font-weight: 600; background: #eef4ff; }
@@ -2948,6 +2962,9 @@
                                 <div class="palette-subgroup d-flex flex-column gap-1" data-palette-group="erd" id="palette-erd" role="group" aria-label="Entity-relationship">
                                     <div class="palette-subgroup-title small fw-bold text-muted">Entity-relationship</div>
                                 </div>
+                                <div class="palette-subgroup d-flex flex-column gap-1" data-palette-group="mindmap" id="palette-mindmap" role="group" aria-label="Mind map">
+                                    <div class="palette-subgroup-title small fw-bold text-muted">Mind map</div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -3062,6 +3079,7 @@
                 <button class="btn btn-sm btn-light border-0" data-align="bottom" title="Align bottom" aria-label="Align bottom"><i class="bi bi-align-bottom"></i></button>
                 <button class="btn btn-sm btn-light border-0" data-align="hspace" title="Space evenly across (3 or more)" aria-label="Space evenly across"><i class="bi bi-distribute-horizontal"></i></button>
                 <button class="btn btn-sm btn-light border-0" data-align="vspace" title="Space evenly down (3 or more)" aria-label="Space evenly down"><i class="bi bi-distribute-vertical"></i></button>
+                <button class="btn btn-sm btn-light border-0" data-action="lock" title="Lock position" aria-label="Lock position" aria-pressed="false"><i class="bi bi-lock" aria-hidden="true"></i></button>
             </div>
             <div class="position-absolute bottom-0 start-0 m-3 d-flex gap-2 bg-white p-1 rounded shadow-sm border"
                 style="z-index: 10;">
@@ -3367,7 +3385,14 @@
                                         </select>
                                     </div>
                                 </div>
-                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View.</div>
+                                <div class="mt-2">
+                                    <label class="extra-small text-muted fw-bold mb-1" for="props-flow-traffic-when">Animate</label>
+                                    <select class="form-select form-select-sm shadow-none" id="props-flow-traffic-when">
+                                        <option value="always">Always</option>
+                                        <option value="up">Only while the status is up</option>
+                                    </select>
+                                </div>
+                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the status is up</em> needs a status check on the flow and Live status on.</div>
                             </div>
                             <!-- ── end traffic animation ── -->
 
@@ -3483,6 +3508,9 @@
                                         id="props-btn-bring-front" title="Bring to Front"><i
                                             class="bi bi-box-arrow-up"></i> Front</button>
                                 </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 d-none" id="props-btn-lock" aria-pressed="false"
+                                    title="Keep the shape where it is: dragging, arrow keys, align and resize leave it alone, and box selection skips it"><i
+                                        class="bi bi-lock me-1" aria-hidden="true"></i><span>Lock position</span></button>
                             </div>
 
                             <div id="box-props-custom-image" class="d-none border rounded p-2 bg-light">
@@ -3820,6 +3848,24 @@
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" role="switch" id="props-live-enabled" aria-controls="props-live-details">
                                     <label class="form-check-label small fw-bold text-dark" for="props-live-enabled"><i class="bi bi-activity me-1 text-primary" aria-hidden="true"></i>Status check</label><button type="button" class="tt-help-link" data-help-open="live-status" aria-label="Help: Live status" title="Help: Live status"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
+                                </div>
+                                <div id="box-props-live-anim" class="row g-2 mt-1 d-none">
+                                    <div class="col-7">
+                                        <label class="form-label extra-small text-muted fw-bold mb-1" for="props-live-anim">Traffic animation</label>
+                                        <select class="form-select form-select-sm shadow-none" id="props-live-anim">
+                                            <option value="off">Off</option>
+                                            <option value="always">Always</option>
+                                            <option value="up">Only while up</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label extra-small text-muted fw-bold mb-1" for="props-live-anim-speed">Speed</label>
+                                        <select class="form-select form-select-sm shadow-none" id="props-live-anim-speed">
+                                            <option value="slow">Slow</option>
+                                            <option value="normal">Normal</option>
+                                            <option value="fast">Fast</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div id="props-live-details" class="d-none mt-2">
                                     <div class="mb-2">
@@ -5289,8 +5335,8 @@
 
 <section class="tt-help-section" id="help-palette-diagrams" aria-labelledby="help-h-palette-diagrams">
     <div class="tt-help-kicker">The palette</div>
-    <h3 id="help-h-palette-diagrams" tabindex="-1"><i class="bi bi-diagram-3" aria-hidden="true"></i>Architecture &amp; process diagrams: C4, UML, BPMN, ERD</h3>
-    <p>The <span class="tt-help-ui">Architecture &amp; Process Diagrams</span> section has four sub-groups (each can be hidden in a profile). Their text (technology, description, attributes, operations, rows) is edited in Properties → <em>Diagram Text</em>; classes and tables grow to fit.</p>
+    <h3 id="help-h-palette-diagrams" tabindex="-1"><i class="bi bi-diagram-3" aria-hidden="true"></i>Architecture &amp; process diagrams: C4, UML, BPMN, ERD, mind maps</h3>
+    <p>The <span class="tt-help-ui">Architecture &amp; Process Diagrams</span> section has five sub-groups (each can be hidden in a profile). Their text (technology, description, attributes, operations, rows) is edited in Properties → <em>Diagram Text</em>; classes and tables grow to fit.</p>
     <div class="tt-help-wrap"><table class="tt-help-table compact">
         <thead><tr><th>Group</th><th>Shapes</th><th>In the analysis?</th></tr></thead>
         <tbody>
@@ -5298,6 +5344,7 @@
             <tr><td>UML</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-uml-actor"></span>Actor, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-usecase"></span>Use case, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-note"></span>Note, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-package"></span>Package, <span class="tt-help-thumb" data-help-thumb="pal-dg-uml-class"></span>Class (name, attributes, operations).</td><td>No: notation only.</td></tr>
             <tr><td>BPMN</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-start"></span>Start, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-intermediate"></span>intermediate and <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-end"></span>end events, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-task"></span>Task, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-exclusive"></span>exclusive, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-parallel"></span>parallel and <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-gateway-inclusive"></span>inclusive gateways, <span class="tt-help-thumb" data-help-thumb="pal-dg-bpmn-data-object"></span>Data object.</td><td>No: notation only.</td></tr>
             <tr><td>Entity-relationship</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-erd-entity"></span>Entity table: one row per line; start a row with <code>PK</code> or <code>FK</code> to mark a key.</td><td>No: notation only.</td></tr>
+            <tr><td>Mind map</td><td><span class="tt-help-thumb" data-help-thumb="pal-dg-mm-central"></span>Central topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-main"></span>Main topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-subtopic"></span>Subtopic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-floating"></span>Floating topic, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-note"></span>Note, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-summary"></span>Summary bracket, <span class="tt-help-thumb" data-help-thumb="pal-dg-mm-boundary"></span>Boundary cloud. Join topics with ordinary connectors (curved, without arrowheads, reads best). The boundary cloud is drawn behind other shapes and carries the topics inside it when moved; stretch the summary bracket over the topics it sums up.</td><td>No: notation only.</td></tr>
         </tbody>
     </table></div>
     <figure class="tt-help-fig">
@@ -5331,6 +5378,7 @@
             <tr><td>Line up shapes</td><td>Select two or more: the align toolbar offers align left, centres, right, top, middles and bottom, and (with three or more) <em>Space evenly across</em> and <em>Space evenly down</em>.</td></tr>
             <tr><td>Copy a look</td><td>The <strong>format painter</strong> (the brush icon in the canvas toolbar): select <em>one</em> shape (the brush is greyed out until you do), click the brush, then click another shape of the same kind to copy its look: for flowchart, attack-tree and diagram shapes the fill, border, line width and 3D settings; for processes, data stores, external entities and infrastructure the display (card, icon only or circle badge), badge colours and icon colour. Its name, type, icon and security settings are never copied. Double-click the brush to paint several shapes; <kbd>Esc</kbd> stops. A click that changes nothing tells you why (a different kind of shape, or the same look already).</td></tr>
             <tr><td>Stack order</td><td>Properties → <em>Component Z-Depth / Order</em>: Back, Backward, Forward, Front.</td></tr>
+            <tr><td>Lock position</td><td><span class="tt-help-ui">Lock position</span> in the right-click menu, in Properties (under <em>Component Z-Depth / Order</em>) or in the align toolbar keeps a shape where it is: dragging (also as part of a group or selection, where the others move without it), the arrow keys, align and space evenly, resizing and a moving swimlane or lane leave it alone, and a selection box, <kbd>Ctrl/⌘</kbd>+<kbd>A</kbd> and its group skip it. A small padlock marks it on the canvas (not in exports or print). Click it to select it: its properties stay editable, flows to it keep working and <kbd>Delete</kbd> still deletes it. A copy starts unlocked. <span class="tt-help-ui">Unlock position</span> undoes it; both are undoable and saved with the model.</td></tr>
             <tr><td>Grid</td><td>The grid button: 10, 20 (default), 40 or 80 px, and <em>Snap to Grid</em> on or off.</td></tr>
             <tr><td>Dark canvas</td><td>The moon button switches the canvas between light and dark. PNG exports follow it.</td></tr>
             <tr><td>See the whole diagram</td><td>☰ → View → Canvas → <em>Show minimap</em>: a small map in the top-right corner; click or drag in it to move the view.</td></tr>
@@ -5577,7 +5625,7 @@
     <ul>
         <li><strong>Tiles:</strong> threats, critical, open critical / high, not fully mitigated, need review, components without threats, rule suggestions, flows crossing a boundary, marked not applicable, ignored, mitigations done, open threats without a mitigation.</li>
         <li><strong>Open risk heat map</strong> (likelihood × impact of the threats that are not mitigated; hover a cell for the count).</li>
-        <li><strong>Open suggestions</strong> for the whole model, filtered by component, STRIDE category or reason (<em>from switches, flows and boundaries</em> or <em>from the icon or name</em>), with <em>Add all</em>.</li>
+        <li><strong>Open suggestions</strong> for the whole model, filtered by component, STRIDE category or reason (<em>from switches, flows and boundaries</em> or <em>from the icon or name</em>), with <em>Add all</em>. Select one component or flow on the canvas and the list shows only its suggestions, under <em>Showing suggestions for …</em>; <span class="tt-help-ui">Show all</span> lists everything again until you select something else. With nothing, several items or a text or diagram shape selected, the list covers the whole model.</li>
         <li><strong>STRIDE coverage per component</strong>, <strong>Model checks</strong> (unconnected components, duplicate names, …) and the list of <strong>data flows crossing a trust boundary</strong>.</li>
         <li><strong>Attack paths</strong> from entry points to crown jewels.</li>
     </ul>
@@ -5704,6 +5752,8 @@
     </table></div>
     <h4>2. Turn it on for a shape or line</h4>
     <p>Select it and tick <span class="tt-help-ui">Status check</span> in Properties (until then nothing changes). Pick the source or check; for a source, the <em>Row name</em> defaults to the shape’s name.</p>
+    <p>Status checks are for components and data flows. Anything placed from the <em>Threat Modeling</em> palette section (processes, data stores, external entities, trust zones and boundary lines) and items from <em>Attack Paths &amp; Trees</em> and <em>Text Items</em> have no Status check; the same component types added as Ready-made nodes, built from a status file or imported keep it. A check stored on one of them in an older model stays in the file but is not run or drawn. On a data flow the section also repeats its <span class="tt-help-ui">Traffic animation</span> (Off, Always, <em>Only while up</em>) and speed: <em>Only while up</em> moves only while the flow’s status is up (up, ok, online, healthy, resolves or a 2xx/3xx code) and stays still when it is down, has no data or Live status is off.</p>
+    <p>A rule’s icon is a button: it opens a grid of every Bootstrap icon with a search field, the common status icons first and <em>No icon</em>. Use the arrow keys to move, Enter to choose and Escape to close. An icon name this version doesn’t know is shown as <span class="live-rule-icon-unknown" aria-hidden="true">?</span> and kept until you choose another.</p>
     <h4>3. Write the rules</h4>
     <figure class="tt-help-fig">
         <svg viewBox="0 0 760 230" role="img" aria-labelledby="help-ill-rules-t help-ill-rules-d">
@@ -5834,7 +5884,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 <section class="tt-help-section" id="help-traffic" aria-labelledby="help-h-traffic">
     <div class="tt-help-kicker">Live data</div>
     <h3 id="help-h-traffic" tabindex="-1"><i class="bi bi-three-dots" aria-hidden="true"></i>Traffic animation</h3>
-    <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast) and a <strong>Style</strong> (moving dashes or moving dots). Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
+    <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast: half, normal and double speed), a <strong>Style</strong> (moving dashes or moving dots) and when to <strong>Animate</strong>: always, or only while the flow’s live status is up (see Live status). Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
     <p>☰ → View → Canvas → <em>Animate traffic</em> pauses every animation (remembered in this browser), and with <em>reduce motion</em> set in your system the lines stay still. PNG exports and printouts show the plain diagram.</p>
 </section>
 
@@ -6359,7 +6409,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.26.1';
+        const APP_VERSION = '1.27.0';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -6472,6 +6522,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             at_choke:          { label: 'Choke point',          name: 'Choke point',    w: 100, h: 56,  fill: '#fef9c3', stroke: '#a16207' },
         };
         const ATTACK_SHAPE_TYPES = Object.keys(ATTACK_SHAPE_DEFAULTS);
+        /** An element's security switches as the analysis sees them: attack shapes have none (1.27; stored values are kept but ignored). */
+        function elementSecProps(e) { return e && e.secProps && !ATTACK_SHAPE_TYPES.includes(e.type) ? e.secProps : null; }
         // The 14 MITRE ATT&CK Enterprise tactics in matrix order; an attack step stores the tactic ID.
         const ATTACK_TACTICS = [['TA0043', 'Reconnaissance'], ['TA0042', 'Resource Development'], ['TA0001', 'Initial Access'], ['TA0002', 'Execution'],
             ['TA0003', 'Persistence'], ['TA0004', 'Privilege Escalation'], ['TA0005', 'Defense Evasion'], ['TA0006', 'Credential Access'], ['TA0007', 'Discovery'],
@@ -6572,8 +6624,8 @@ Orders DB,down,datastore,App,,,</pre></div>
         // Component decision: only the C4 shapes are model components (`library` set). A C4 person, software system,
         // container, component or external system is a real part of (or party to) the system, so it gets STRIDE threats,
         // suggestions, Insights coverage and attack paths: people and external systems use the external-entity library,
-        // the rest the process library. UML, BPMN and ERD shapes are notation (a use case, a gateway or a table schema is
-        // not a deployable component), so they get no threats and no suggestions; see isDiagramNotation().
+        // the rest the process library. UML, BPMN, ERD and mind map shapes are notation (a use case, a gateway, a table
+        // schema or a topic is not a deployable component), so they get no threats and no suggestions; see isDiagramNotation().
         const DIAGRAM_SHAPES = {
             c4_person:              { group: 'c4',   label: 'Person',               name: 'Person',          w: 160, h: 150, fill: '#08427b', stroke: '#052e56', library: 'interactor', kind: 'Person', fields: ['c4Description'], desc: 'A person who uses the system: a user, an operator or an administrator.' },
             c4_system:              { group: 'c4',   label: 'Software system',      name: 'Software System', w: 200, h: 120, fill: '#1168bd', stroke: '#0b4884', library: 'process', kind: 'Software System', fields: ['c4Description'], desc: 'The highest level of abstraction: something that delivers value to its users.' },
@@ -6594,6 +6646,13 @@ Orders DB,down,datastore,App,,,</pre></div>
             bpmn_gateway_inclusive: { group: 'bpmn', label: 'Inclusive gateway',    name: 'Inclusive',       w: 60,  h: 60,  fill: '#fef3c7', stroke: '#b45309', outside: true, desc: 'One or more outgoing paths are taken (diamond with O).' },
             bpmn_data_object:       { group: 'bpmn', label: 'Data object',          name: 'Data',            w: 60,  h: 80,  fill: '#ffffff', stroke: '#475569', outside: true, desc: 'Information a process reads or writes (page with a folded corner).' },
             erd_entity:             { group: 'erd',  label: 'Entity table',         name: 'Entity',          w: 200, h: 100, fill: '#ffffff', stroke: '#0f766e', fields: ['erdRows'], props: { erdRows: 'PK id\nFK user_id\ncreated_at' }, desc: 'A table: a title row and one row per attribute. Start a row with PK or FK to mark a key.' },
+            mm_central:             { group: 'mindmap', label: 'Central topic',     name: 'Central Topic',   w: 220, h: 110, fill: '#4f46e5', stroke: '#3730a3', desc: 'The main idea in the middle of the map (large, bold ellipse). Branch main topics out from it.' },
+            mm_main:                { group: 'mindmap', label: 'Main topic',        name: 'Main Topic',      w: 170, h: 60,  fill: '#0d9488', stroke: '#0f766e', desc: 'A first-level branch from the central topic (filled rounded box).' },
+            mm_subtopic:            { group: 'mindmap', label: 'Subtopic',          name: 'Subtopic',        w: 140, h: 40,  fill: '#ccfbf1', stroke: '#0d9488', desc: 'A detail under a main topic (light pill). Add as many levels as you need.' },
+            mm_floating:            { group: 'mindmap', label: 'Floating topic',    name: 'Floating Topic',  w: 150, h: 50,  fill: '#fef3c7', stroke: '#d97706', desc: 'An idea not yet attached to a branch (dashed outline): park it anywhere on the canvas.' },
+            mm_note:                { group: 'mindmap', label: 'Note',              name: 'Note',            w: 160, h: 90,  fill: '#fef9c3', stroke: '#ca8a04', desc: 'A sticky note with a folded corner for comments and open questions. The name is the note text.' },
+            mm_summary:             { group: 'mindmap', label: 'Summary bracket',   name: 'Summary',         w: 40,  h: 140, fill: '#ffffff', stroke: '#64748b', desc: 'A curly brace that gathers several topics; its name is written beside it. Stretch it to cover the topics.' },
+            mm_boundary:            { group: 'mindmap', label: 'Boundary cloud',    name: 'Boundary',        w: 420, h: 280, fill: '#e0f2fe', stroke: '#0284c7', desc: 'A cloud-outlined area that groups related topics. It is drawn behind other shapes and carries the shapes inside it when moved.' },
         };
         // Palette preview fill: dark fills (the C4 blues and grey) are lightened to a pale tint, like the other palette icons.
         function paletteTint(hex) {
@@ -6603,7 +6662,25 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] >= 180) return hex;
             return '#' + c.map(v => Math.round(v + (255 - v) * 0.78).toString(16).padStart(2, '0')).join('');
         }
-        const DIAGRAM_GROUPS = [['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship']];
+        /** Outline of a cloud filling a w×h box: arcs bulging outwards along an inset rectangle, clockwise. */
+        function cloudPath(w, h) {
+            const m = Math.max(4, Math.min(24, Math.min(w, h) * 0.08)), step = m * 2.4;
+            const corners = [[m, m], [w - m, m], [w - m, h - m], [m, h - m]], pts = [];
+            corners.forEach((a, i) => {
+                const b = corners[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(80, Math.max(2, Math.round(len / step) || 2));   // bounded for huge stored sizes
+                for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+            });
+            const f = (v) => Math.round(v * 10) / 10;
+            let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+            pts.forEach((p, i) => {
+                const q = pts[(i + 1) % pts.length], r = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.6;
+                d += ` A${f(r)},${f(r)} 0 0 1 ${f(q[0])},${f(q[1])}`;
+            });
+            return `${d} Z`;
+        }
+        const DIAGRAM_GROUPS = [['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship'], ['mindmap', 'Mind map']];
+        // Diagram shapes drawn behind every other shape (in model order among themselves) that carry the shapes inside them.
+        const DIAGRAM_BACKDROP_TYPES = new Set(['mm_boundary']);
         // Multi-line text fields of the diagram shapes: [label, most characters, most lines, placeholder]. Untrusted on import.
         const DIAGRAM_TEXT_FIELDS = {
             c4Technology:  ['Technology', 120, 1, 'e.g. Node.js, PostgreSQL'],
@@ -6793,13 +6870,18 @@ Orders DB,down,datastore,App,,,</pre></div>
         // the user's bend points, and enters the target straight into the anchor's side.
         const CURVE_STYLES = ['smooth', 'sharp', 'orthogonal'];
         // ── traffic animation: model values ──
-        // A data flow's optional `traffic: { on, speed, style }`; only these enums are kept from an imported model.
+        // A data flow's optional `traffic: { on, speed, style, when? }`; only these enums are kept from an imported model.
+        // Speeds are 0.5x / 1x / 2x. when: 'up' (1.27) animates only while the flow's live status is up; absent = always.
         const TRAFFIC_SPEEDS = ['slow', 'normal', 'fast'];
         const TRAFFIC_STYLES = ['dashes', 'dots'];
         function normalizeTraffic(raw) {
             if (!isPlainObject(raw)) return null;
-            return { on: raw.on === true, speed: TRAFFIC_SPEEDS.includes(raw.speed) ? raw.speed : 'normal', style: TRAFFIC_STYLES.includes(raw.style) ? raw.style : 'dashes' };
+            const t = { on: raw.on === true, speed: TRAFFIC_SPEEDS.includes(raw.speed) ? raw.speed : 'normal', style: TRAFFIC_STYLES.includes(raw.style) ? raw.style : 'dashes' };
+            if (raw.when === 'up') t.when = 'up';
+            return t;
         }
+        /** The animation choice shown in Properties: 'off', 'always' or 'up'. */
+        function trafficMode(t) { return !t || !t.on ? 'off' : (t.when === 'up' ? 'up' : 'always'); }
         // ── end traffic animation: model values ──
         const ELBOW_STUB = 20, ELBOW_DETOUR = 40;
         const SIDE_DIRS = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -7967,7 +8049,7 @@ Orders DB,down,datastore,App,,,</pre></div>
         // ── Cloud stencils ───────────────────────────────────────────────────────────
         // Palette sections and sub-groups that Settings → Palette can hide ([data-palette-group] in the palette).
         const PALETTE_GROUPS = [['attack', 'Attack paths & trees'], ['text', 'Text items'], ['data-nodes', 'Data nodes & icons'], ['ready-nodes', 'Ready-made nodes'],
-            ['flowchart', 'Flowchart items'], ['diagrams', 'Architecture & process diagrams'], ['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship']];
+            ['flowchart', 'Flowchart items'], ['diagrams', 'Architecture & process diagrams'], ['c4', 'C4 model'], ['uml', 'UML'], ['bpmn', 'BPMN'], ['erd', 'Entity-relationship'], ['mindmap', 'Mind map']];
         const STENCIL_SETS = [['fluent', 'Devices & security'], ['brands', 'Security & DevOps brands'], ['devicon', 'Tech & OS logos'], ['aws', 'AWS'], ['azure', 'Azure'], ['entra', 'Microsoft Entra'], ['gcp', 'Google Cloud'], ['k8s', 'Kubernetes'],
             ['osa', 'Security architecture (OSA)'], ['tabler', 'Tabler (general)'], ['carbon', 'IBM Carbon'], ['redhat', 'Red Hat'], ['logos', 'SaaS & dev logos'], ['fabrands', 'Font Awesome brands']];
         // ── View profiles: constants (setupViewProfiles) ────────────────────────────────
@@ -8070,6 +8152,8 @@ Orders DB,down,datastore,App,,,</pre></div>
         // Ready-made nodes (Palette → Data Nodes & Icons): normal components with a preset name, icon and subtypes.
         // The subtypes travel as stencilTags, so the tailored threats stay when the node is renamed.
         const READY_NODE_DRAG_TYPE = 'application/x-threat-tiger-ready-node';
+        const PALETTE_ORIGIN_DRAG_TYPE = 'application/x-threat-tiger-palette-origin';   // set when dragging from the Threat Modelling section
+        const PLACED_FROM_THREAT = 'threat';   // the only allowed placedFrom value (see liveCheckable)
         const READY_NODE_GROUPS = [['network', 'Network'], ['security', 'Security tooling'], ['platform', 'Platforms & devices']];
         const READY_NODES = [
             // [id, group, short label, type, icon, name, subtypes]
@@ -8148,7 +8232,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             const id = toText(raw.id).trim();
             if (!id) { ctx.warn(`Skipped a component without an id ("${toText(raw.name) || 'unnamed'}").`); return null; }
             const el = copyPlain(raw);
-            coerceFlags(el, raw, ['isDisabled', 'hideTextAndBox', 'disableIso']);
+            coerceFlags(el, raw, ['isDisabled', 'hideTextAndBox', 'disableIso', 'locked']);
+            if (!el.locked) delete el.locked;   // Lock position: stored only when on
             el.id = id;
             el.type = toText(raw.type) || 'process';
             if (el.type.startsWith('at_') && !ELEMENT_TYPES.has(el.type)) el.type = 'at_step';   // unknown attack-tree shape
@@ -8200,7 +8285,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             if (Array.isArray(raw.stencilTags)) el.stencilTags = raw.stencilTags.map(toText).filter(t => Object.prototype.hasOwnProperty.call(SUBTYPE_LABELS, t)).slice(0, 6);
             if (TT_DECOR_TYPES.includes(el.type)) normalizeDecorElement(el, raw);   // table and lane containers
             normalizeNodeDisplay(el, raw);   // display: card / icon / badge, badge colours
-            delete el.liveStatus; if (liveCheckable(el)) { const ls = normalizeLiveStatus(raw.liveStatus); if (ls) el.liveStatus = ls; }   // live status check
+            if (el.placedFrom !== PLACED_FROM_THREAT) delete el.placedFrom;   // origin: placed from the Threat Modelling palette section (1.27)
+            delete el.liveStatus; if (liveStorable(el)) { const ls = normalizeLiveStatus(raw.liveStatus); if (ls) el.liveStatus = ls; }   // live status check
             return el;
         }
 
@@ -9242,6 +9328,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             const rules = (Array.isArray(raw.rules) ? raw.rules : []).map(normalizeLiveRule).filter(Boolean).slice(0, LIVE_LIMITS.rules);
             return { enabled: raw.enabled === true, check, rules };
         }
+        // The status rule icons listed first in the icon picker ("Common").
+        const LIVE_ICON_COMMON = ['bi-check-circle-fill', 'bi-x-octagon-fill', 'bi-exclamation-triangle-fill', 'bi-hourglass-split', 'bi-wifi-off', 'bi-cloud-slash', 'bi-lightning-fill', 'bi-tools', 'bi-shield-exclamation', 'bi-question-circle'];
         /** Default rules when a check is switched on: green / amber / red. */
         function liveDefaultRules(kind, isFlow) {
             const red = '#dc3545', amber = '#ffc107', green = '#198754';
@@ -9384,10 +9472,39 @@ Orders DB,down,datastore,App,,,</pre></div>
             return null;
         }
         /** Shapes and flows that can have a status check (not zones, boundary lines, swimlanes, text or containers). */
-        function liveCheckable(item) {
+        /** May the item carry a status check in the model? (Flows and shapes, not zones, boundary lines, text or containers.) */
+        function liveStorable(item) {
             if (!item) return false;
             if (!item.type) return true;   // a flow
             return !['boundary', 'boundary_line', 'swimlane', 'textbox', 'headline'].includes(item.type) && !TT_DECOR_TYPES.includes(item.type);
+        }
+        // Palette sections whose items get no status check (1.27): Threat Modelling, Attack Paths & Trees and Text Items.
+        // A type counts only when every palette entry that places it is in these sections: process, datastore and
+        // interactor are also Ready-made nodes and status-file shapes, so they keep their check.
+        const LIVE_OFF_PALETTE_GROUPS = ['threat', 'attack', 'text'];
+        let liveOffTypeSet = null;
+        /** The types without a status check, read once from the palette (#paletteAccordion [data-type]) and READY_NODES. */
+        function liveOffTypes() {
+            if (liveOffTypeSet) return liveOffTypeSet;
+            const only = new Set(), elsewhere = new Set([...READY_NODES.map(n => n.type), ...Object.keys(STATUS_FILE_ICONS)]);
+            document.querySelectorAll('#paletteAccordion [data-type]').forEach(n => {
+                const top = n.closest('#paletteAccordion > [data-palette-group]');
+                (top && LIVE_OFF_PALETTE_GROUPS.includes(top.dataset.paletteGroup) ? only : elsewhere).add(n.dataset.type);
+            });
+            ATTACK_SHAPE_TYPES.forEach(t => { if (!elsewhere.has(t)) only.add(t); });   // also when the palette is not in the page
+            liveOffTypeSet = new Set([...only].filter(t => !elsewhere.has(t)));
+            return liveOffTypeSet;
+        }
+        // Components placed from the Threat Modelling palette section carry placedFrom: 'threat' and get no status check,
+        // whatever their type; the same types placed another way (Ready-made nodes, status files, import) keep it.
+        /** Extra fields for an element placed from the palette item `node`: the origin when it is in the Threat Modelling section. */
+        function paletteOrigin(node) {
+            const top = node && node.closest && node.closest('#paletteAccordion > [data-palette-group]');
+            return top && top.dataset.paletteGroup === PLACED_FROM_THREAT ? { placedFrom: PLACED_FROM_THREAT } : null;
+        }
+        /** Is the item's status check evaluated and drawn? A stored check on another item is kept in the model but ignored. */
+        function liveCheckable(item) {
+            return liveStorable(item) && (!item.type || (!liveOffTypes().has(item.type) && item.placedFrom !== PLACED_FROM_THREAT));
         }
         /** Dark or white text for a #rrggbb background. */
         function liveInk(hex) {
@@ -10148,6 +10265,18 @@ Orders DB,down,datastore,App,,,</pre></div>
                 return { x: el.x + dx, y: el.y + dy };
             }
 
+            /** The shape a connector end dropped at `pt` attaches to: the topmost in model order, except that a backdrop
+             *  (boundary cloud) loses to any other shape under the pointer. Areas, text and lanes are never targets. */
+            connectTargetAt(pt, excludeId) {
+                let hit = null, backdrop = null;
+                this.state.elements.forEach(el => {
+                    if (el.id === excludeId || ['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
+                    if (!this.isItemVisible(el) || !this.isPointInsideElement(el, pt)) return;
+                    if (DIAGRAM_BACKDROP_TYPES.has(el.type)) backdrop = el; else hit = el;
+                });
+                return hit || backdrop;
+            }
+
             isPointInsideElement(el, canvasSpaceCoords) {
                 let w = el.width || 240;
                 let h = el.height || 80;
@@ -10223,6 +10352,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                         addPoint(el.x + w, el.y);
                         addPoint(el.x, el.y + h);
                         addPoint(el.x + w, el.y + h);
+                        if (el.type === 'mm_summary') {   // its name is drawn beside it (renderDiagramShapeText): from x + w + 8, up to 3 lines
+                            const lines = this.wrapDiagramText(el.name, 160, 12).slice(0, 3);
+                            if (lines.length) {
+                                const lw = Math.max(...lines.map(l => l.length)) * 12 * 0.62, lh = lines.length * 15;
+                                addPoint(el.x + w + 8 + lw, el.y + h / 2 - lh / 2);
+                                addPoint(el.x + w + 8 + lw, el.y + h / 2 + lh / 2);
+                            }
+                        }
                     }
                 });
 
@@ -10650,6 +10787,60 @@ Orders DB,down,datastore,App,,,</pre></div>
                 });
             }
 
+            /** A small padlock at the bottom-left corner of every locked shape (canvas only; exports and print drop it). */
+            applyLockBadges() {
+                const layer = this.dom.layerInteractiveHandles;
+                if (!layer) return;
+                layer.querySelectorAll('.lock-badge').forEach(n => n.remove());
+                const ns = 'http://www.w3.org/2000/svg';
+                this.state.elements.forEach(e => {
+                    if (!e.locked || !this.isItemVisible(e)) return;
+                    const h = e.type === 'boundary_line' ? 0 : toNumber(e.height, 80);
+                    const pt = this.projectCoordinates(toNumber(e.x, 0) + 2, toNumber(e.y, 0) + h - 2);
+                    const g = document.createElementNS(ns, 'g');
+                    g.setAttribute('class', 'lock-badge'); g.setAttribute('data-owner-id', e.id); g.setAttribute('aria-hidden', 'true');
+                    g.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+                    const c = document.createElementNS(ns, 'circle'); c.setAttribute('r', '8'); c.setAttribute('fill', '#495057'); c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', '1.5');
+                    // A padlock: body and shackle.
+                    const body = document.createElementNS(ns, 'rect'); body.setAttribute('x', '-3.5'); body.setAttribute('y', '-1'); body.setAttribute('width', '7'); body.setAttribute('height', '5'); body.setAttribute('rx', '1'); body.setAttribute('fill', '#fff');
+                    const shackle = document.createElementNS(ns, 'path'); shackle.setAttribute('d', 'M -2 -1 v -2 a 2 2 0 0 1 4 0 v 2'); shackle.setAttribute('fill', 'none'); shackle.setAttribute('stroke', '#fff'); shackle.setAttribute('stroke-width', '1.3');
+                    g.append(c, body, shackle);
+                    layer.appendChild(g);
+                });
+            }
+
+            /** Lock position on / off for the selected shapes: locks all when any is unlocked, else unlocks all. One undo step. */
+            toggleSelectionLock() {
+                const ids = new Set(this.state.selectedElementIds || []);
+                const items = this.state.elements.filter(e => ids.has(e.id));
+                if (!items.length) return;
+                const lock = items.some(e => !e.locked);
+                items.forEach(e => { if (lock) e.locked = true; else delete e.locked; });
+                const what = items.length === 1 ? `"${toText(items[0].name) || 'shape'}"` : `${items.length} shapes`;
+                this.logEvent('CHANGE', `${lock ? 'Locked' : 'Unlocked'} the position of ${what}`);
+                this.refreshAppViewVisualWorkspace();
+            }
+
+            /** Label and pressed state of the Lock position toggles (Properties, align toolbar) for the current selection. */
+            updateLockControls() {
+                const ids = new Set(this.state.selectedElementIds || []);
+                const items = this.state.selectedFlowId ? [] : this.state.elements.filter(e => ids.has(e.id));
+                const allLocked = items.length > 0 && items.every(e => e.locked);
+                const label = allLocked ? 'Unlock position' : 'Lock position', icon = allLocked ? 'bi-unlock' : 'bi-lock';
+                const pb = document.getElementById('props-btn-lock');
+                if (pb) {
+                    pb.classList.toggle('d-none', !items.length);
+                    pb.setAttribute('aria-pressed', String(allLocked));
+                    pb.querySelector('i').className = `bi ${icon} me-1`;
+                    pb.querySelector('span').textContent = label;
+                }
+                const tb = document.querySelector('#align-toolbar [data-action="lock"]');
+                if (tb) {
+                    tb.setAttribute('aria-pressed', String(allLocked)); tb.title = label; tb.setAttribute('aria-label', label);
+                    tb.querySelector('i').className = `bi ${icon}`;
+                }
+            }
+
             // Rename in place; while renaming, a small × in the tab's corner deletes the page (after a confirmation).
             startPageRename(btn, page) {
                 const wrap = document.createElement('span'); wrap.className = 'page-rename';
@@ -10769,6 +10960,9 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             isItemLocked(item) { return !!item && this.layerOf(item).locked === true; }
+
+            /** Kept where it is: the element's own Lock position, or a locked layer. Selection is unaffected by the first. */
+            isPositionLocked(item) { return !!item && (item.locked === true || this.isItemLocked(item)); }
 
             // After drawing: hide items on hidden layers and mark locked ones (the analysis is unaffected).
             applyLayerVisibility() {
@@ -11263,7 +11457,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     // The attack-path highlight is a view state: it never goes into an exported image.
                     clone.classList.remove('ap-active');
                     clone.querySelectorAll('.ap-dim, .ap-on').forEach(n => n.classList.remove('ap-dim', 'ap-on'));
-                    clone.querySelectorAll('.page-link-badge').forEach(n => n.remove());   // drill-down badges are controls, not content
+                    clone.querySelectorAll('.page-link-badge, .lock-badge').forEach(n => n.remove());   // drill-down and lock badges are controls, not content
                     clone.querySelectorAll('.flow-traffic').forEach(n => n.remove());   // traffic animation is a live view, not content
 
                     // 5. Setup clone dimensions & viewbox
@@ -11380,7 +11574,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const hostEl = connectedNode || (connectedFlow ? nodeById.get(connectedFlow.sourceId) : null);
                     const hostPage = (this.state.pages || []).length > 1 && hostEl ? this.pageById(hostEl.pageId) : null;
                     const componentName = (connectedNode ? connectedNode.name : (connectedFlow ? connectedFlow.name : 'Unknown')) + (hostPage ? ` (${hostPage.name})` : '');
-                    const isCrownJewel = connectedNode && connectedNode.secProps && connectedNode.secProps.isCrownJewel === 'true';
+                    const isCrownJewel = !!elementSecProps(connectedNode) && connectedNode.secProps.isCrownJewel === 'true';
 
                     const strideKey = t.category ? t.category.charAt(0).toUpperCase() : 'S';
                     const strideColor = strideColors[strideKey] || '#6c757d';
@@ -11794,6 +11988,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('align-toolbar').addEventListener('keydown', (ev) => this.moveAlignToolbarFocus(ev));
                 document.querySelectorAll('#align-toolbar [data-align]').forEach(btn =>
                     btn.addEventListener('click', () => this.alignSelection(btn.dataset.align)));
+                document.querySelector('#align-toolbar [data-action="lock"]').addEventListener('click', () => this.toggleSelectionLock());
+                document.getElementById('props-btn-lock').addEventListener('click', () => this.toggleSelectionLock());
                 document.getElementById('btn-canvas-save-png').addEventListener('click', () => this.exportCanvasAsPng());
                 document.getElementById('btn-print-report').addEventListener('click', () => {
                     // Close the menu first: print() blocks, so an open dropdown would otherwise end up on paper.
@@ -11875,9 +12071,10 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const el = document.getElementById(id);
                     if (el) {
                         el.setAttribute('draggable', 'true');
-                        el.addEventListener('click', (ev) => { if (ev.detail > 1) return; this.instantiateNewCanvasElementNode(ev.currentTarget.getAttribute('data-type')); });   // the 2nd click of a double-click adds nothing
+                        el.addEventListener('click', (ev) => { if (ev.detail > 1) return; this.instantiateNewCanvasElementNode(ev.currentTarget.getAttribute('data-type'), null, null, paletteOrigin(ev.currentTarget)); });   // the 2nd click of a double-click adds nothing
                         el.addEventListener('dragstart', (ev) => {
                             ev.dataTransfer.setData('text/plain', ev.currentTarget.getAttribute('data-type'));
+                            if (paletteOrigin(ev.currentTarget)) ev.dataTransfer.setData(PALETTE_ORIGIN_DRAG_TYPE, PLACED_FROM_THREAT);
                             ev.dataTransfer.effectAllowed = 'copy';
                         });
                     }
@@ -12486,7 +12683,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (ready) { this.addReadyNode(ready, coords.x, coords.y); return; }   // an id not in READY_NODES adds nothing
                     const type = ev.dataTransfer.getData('text/plain');
                     // Only palette items: text dragged in from elsewhere (another page, a file) is not a shape type.
-                    if (ELEMENT_TYPES.has(type)) this.instantiateNewCanvasElementNode(type, coords.x, coords.y);
+                    const origin = ev.dataTransfer.getData(PALETTE_ORIGIN_DRAG_TYPE) === PLACED_FROM_THREAT ? { placedFrom: PLACED_FROM_THREAT } : null;
+                    if (ELEMENT_TYPES.has(type)) this.instantiateNewCanvasElementNode(type, coords.x, coords.y, origin);
                 });
 
                 // Escape cancels a drag, resize or bend: keep the shapes and flows as they were at the press (before any handler changes them).
@@ -12570,16 +12768,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                             }
                             else if (this.activeFlowDragMode === 'flow_source' || this.activeFlowDragMode === 'flow_target') {
                                 // Find if mouse is over any element
-                                let hoverEl = null;
                                 // The flow's other end is excluded (no self-loops), as are shapes on hidden layers.
                                 const otherEnd = this.activeFlowDragMode === 'flow_source' ? flow.targetId : flow.sourceId;
-                                this.state.elements.forEach(el => {
-                                    if (['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
-                                    if (el.id === otherEnd || !this.isItemVisible(el)) return;
-                                    if (this.isPointInsideElement(el, canvasSpaceCoords)) {
-                                        hoverEl = el;
-                                    }
-                                });
+                                const hoverEl = this.connectTargetAt(canvasSpaceCoords, otherEnd);
 
                                 if (hoverEl) {
                                     // Snap to closest anchor on hovered node
@@ -12951,11 +13142,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (this.isDrawingPhantomWire) {
                         this.isDrawingPhantomWire = false; this.dom.phantomWire.setAttribute('visibility', 'hidden');
                         const canvasSpaceCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
-                        let dropTargetId = null;
-                        this.state.elements.forEach(el => {
-                            if (el.id === this.phantomWireSourceId || ['boundary', 'textbox', 'headline', 'boundary_line', 'step_activity', 'swimlane', ...TT_DECOR_TYPES].includes(el.type)) return;
-                            if (this.isItemVisible(el) && this.isPointInsideElement(el, canvasSpaceCoords)) dropTargetId = el.id;
-                        });
+                        const dropTarget = this.connectTargetAt(canvasSpaceCoords, this.phantomWireSourceId);
+                        const dropTargetId = dropTarget ? dropTarget.id : null;
                         const press = this.phantomWirePress; this.phantomWirePress = null;
                         const isClick = press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < 5;
                         const srcEl = this.state.elements.find(e => e.id === this.phantomWireSourceId);
@@ -13321,7 +13509,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                     if (this.blockedByReviewMode('move shapes')) return true;
                     const step = (this.isSnappingActive ? this.gridSize : 10) * (ev.shiftKey ? 5 : 1);
                     const [dx, dy] = arrows[ev.key];
-                    const ids = new Set(this.state.selectedElementIds);
+                    const ids = new Set(this.state.selectedElementIds.filter(id => !this.isPositionLocked(this.state.elements.find(e => e.id === id))));
+                    if (!ids.size) return true;   // only locked shapes selected: nothing moves
+                    this.ttAddContainerContents(ids);   // as with the mouse: containers and boundary clouds carry their contents
                     this.state.elements.filter(e => ids.has(e.id)).forEach(e => {
                         e.x += dx * step; e.y += dy * step;
                         if (e.x2 !== undefined && e.y2 !== undefined) { e.x2 += dx * step; e.y2 += dy * step; }
@@ -13342,7 +13532,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const groups = new Set(this.state.elements.filter(e => ids.includes(e.id) && e.groupId).map(e => e.groupId));
                 if (!groups.size) return [...ids];
                 const out = new Set(ids);
-                this.state.elements.forEach(e => { if (e.groupId && groups.has(e.groupId) && this.isItemVisible(e)) out.add(e.id); });
+                // Locked members are not widened into a selection (a click on one still selects it, through ids).
+                this.state.elements.forEach(e => { if (e.groupId && groups.has(e.groupId) && this.isItemVisible(e) && !e.locked) out.add(e.id); });
                 return [...out];
             }
 
@@ -13358,7 +13549,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             /** Every shape on the current page that is on a visible layer. */
             selectAllOnPage() {
                 this.state.selectedFlowId = null;
-                this.state.selectedElementIds = this.state.elements.filter(e => this.isItemVisible(e)).map(e => e.id);
+                this.state.selectedElementIds = this.state.elements.filter(e => this.isItemVisible(e) && !e.locked).map(e => e.id);   // locked shapes: click them
                 this.refreshAppViewVisualWorkspace();
             }
 
@@ -13394,12 +13585,12 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             /**
              * Z-order: 'front' | 'back' | 'forward' | 'backward'. Shapes draw in model order within their kind (zones, boundary
-             * lines, lanes and tables, other shapes), so a step forward swaps with the next shape of the same kind.
+             * lines, lanes and tables, boundary clouds, other shapes), so a step forward swaps with the next shape of the same kind.
              */
             reorderSelection(mode) {
                 const set = new Set(this.state.selectedElementIds);
                 if (!set.size || this.blockedByReviewMode('change the drawing order')) return;
-                const kind = (e) => e.type === 'boundary' ? 'zone' : e.type === 'boundary_line' ? 'line' : (e.type === 'swimlane' || TT_DECOR_TYPES.includes(e.type)) ? 'decor' : 'node';
+                const kind = (e) => e.type === 'boundary' ? 'zone' : e.type === 'boundary_line' ? 'line' : (e.type === 'swimlane' || TT_DECOR_TYPES.includes(e.type)) ? 'decor' : DIAGRAM_BACKDROP_TYPES.has(e.type) ? 'backdrop' : 'node';
                 const list = this.state.elements, before = list.map(e => e.id).join();
                 if (mode === 'front' || mode === 'back') {
                     const picked = list.filter(e => set.has(e.id)), rest = list.filter(e => !set.has(e.id));
@@ -13513,6 +13704,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     add('forward', 'bi-layer-forward', 'Bring forward', `${m}]`, () => this.reorderSelection('forward'));
                     add('backward', 'bi-layer-backward', 'Send backward', `${m}[`, () => this.reorderSelection('backward'));
                     add('back', 'bi-back', 'Send to back', `${m}${sh}[`, () => this.reorderSelection('back'));
+                    const anyUnlocked = this.state.elements.some(e => this.state.selectedElementIds.includes(e.id) && !e.locked);
+                    add('lock', anyUnlocked ? 'bi-lock' : 'bi-unlock', anyUnlocked ? 'Lock position' : 'Unlock position', '', () => this.toggleSelectionLock());
                     if (n >= 2 || grouped) sep();
                     if (n >= 2) add('group', 'bi-collection', 'Group', `${m}G`, () => this.groupSelection());
                     if (grouped) add('ungroup', 'bi-grid', 'Ungroup', `${m}${sh}G`, () => this.ungroupSelection());
@@ -13528,7 +13721,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     b.type = 'button'; b.className = 'dropdown-item'; b.setAttribute('role', 'menuitem'); b.dataset.action = it.action;
                     const ic = document.createElement('i'); ic.className = `bi ${it.icon}`; ic.setAttribute('aria-hidden', 'true');
                     const kbd = document.createElement('kbd'); kbd.textContent = it.key;
-                    b.append(ic, document.createTextNode(it.label), kbd);
+                    b.append(ic, document.createTextNode(it.label));
+                    if (it.key) b.appendChild(kbd);
                     b.addEventListener('click', () => { this.closeCanvasMenu(); it.run(); });
                     li.appendChild(b); nodes.push(li);
                 });
@@ -13627,6 +13821,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     }
                     if (pastedEl.name) pastedEl.name = pastedEl.name + " - copy";
                     delete pastedEl.layerId;   // stampLayers puts copies on the active layer
+                    delete pastedEl.locked;   // a copy lands somewhere new, to be placed: it starts unlocked
                     if (from && active) pastedEl.pageId = active.id; else delete pastedEl.pageId;   // unknown page: stampPages places it
                     // A page link points into the model it was copied from; in another model a page with the same id is a different page.
                     if ('linkedPageId' in pastedEl && !(this.clipboard.model === this.state && this.pageById(pastedEl.linkedPageId))) delete pastedEl.linkedPageId;
@@ -14633,6 +14828,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!box || !this.live) return;
                 const item = this.liveSelectedItem();
                 box.classList.toggle('d-none', !item);
+                if (this.liveIconPick && (!item || item.id !== this.liveIconPick.itemId || !(item.liveStatus && item.liveStatus.enabled))) this.closeLiveIconPicker(false);   // another item: the icon picker closes
                 if (!item) return;
                 const ls = item.liveStatus, on = !!(ls && ls.enabled), isFlow = !item.type;
                 $('props-live-enabled').checked = on;
@@ -14717,15 +14913,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     };
                     if (!isFlow) fx.append(colour('fill', 'Fill'));
                     fx.append(colour('stroke', isFlow ? 'Line' : 'Border'));
-                    if (!isFlow) {
-                        const iconWrap = field('span', 'd-flex align-items-center gap-1');
-                        const prev = field('i', `bi ${safeIcon(r.icon, 'bi-dash')} live-rule-icon-preview`, { 'aria-hidden': 'true' });
-                        const icon = field('input', 'form-control form-control-sm shadow-none live-rule-icon', { type: 'text', maxlength: '60', list: 'live-icon-options', placeholder: 'icon: bi-…', 'aria-label': `Rule ${i + 1}: icon (Bootstrap icon name, optional)`, spellcheck: 'false' });
-                        icon.value = r.icon || '';
-                        icon.addEventListener('change', () => { const t = icon.value.trim(); const ok = safeIcon(t.startsWith('bi-') ? t : (t ? `bi-${t}` : ''), ''); if (t && !ok) { icon.classList.add('is-invalid'); return; } set({ icon: ok || undefined }); });
-                        iconWrap.append(prev, icon);
-                        fx.append(iconWrap);
-                    }
+                    if (!isFlow) fx.append(this.liveRuleIconButton(r, i, field));   // icon picker (1.27)
                     const label = field('input', 'form-control form-control-sm shadow-none live-rule-label', { type: 'text', maxlength: String(LIVE_LIMITS.label), placeholder: 'label (optional)', 'aria-label': `Rule ${i + 1}: label shown on the canvas (optional)` });
                     label.value = r.label || '';
                     label.addEventListener('change', () => set({ label: label.value.trim() || undefined }));
@@ -14734,14 +14922,189 @@ Orders DB,down,datastore,App,,,</pre></div>
                     return li;
                 });
                 list.replaceChildren(...rows);
-                if (!document.getElementById('live-icon-options')) {
-                    const dl = document.createElement('datalist'); dl.id = 'live-icon-options';
-                    ['bi-check-circle-fill', 'bi-x-octagon-fill', 'bi-exclamation-triangle-fill', 'bi-hourglass-split', 'bi-wifi-off', 'bi-cloud-slash', 'bi-lightning-fill', 'bi-tools', 'bi-shield-exclamation', 'bi-question-circle'].forEach(v => { const o = document.createElement('option'); o.value = v; dl.append(o); });
-                    document.body.append(dl);
-                }
                 document.getElementById('btn-live-add-rule').disabled = rules.length >= LIVE_LIMITS.rules;
                 if (focus) { const n = list.querySelector(`.live-rule-row[data-index="${focus.i}"] .${focus.cls}`); if (n && !n.disabled) n.focus({ preventScroll: true }); }
             }
+
+            // ── Status rule icon picker (1.27) ──
+            // The rule's icon is a button showing the chosen icon; it opens #live-icon-picker (on document.body, built on
+            // first use): a search field, "No icon", the common icons and every icon of the vendored Bootstrap Icons, read
+            // from its stylesheet (bootstrapIconNames). Arrow keys move in the grid, Enter chooses, Escape closes and returns
+            // focus. A stored name that is not in the set shows a placeholder and is kept until another icon is chosen.
+
+            /** Every icon name (bi-…) of the vendored Bootstrap Icons stylesheet, read once; [] when it can't be read (file://). */
+            bootstrapIconNames() {
+                if (this.biNames) return this.biNames;
+                const names = new Set();
+                for (const sheet of [...document.styleSheets]) {
+                    if (!sheet.href || !sheet.href.includes('bootstrap-icons')) continue;
+                    try {
+                        for (const rule of [...sheet.cssRules]) {
+                            (rule.selectorText || '').split(',').forEach(sel => { const m = /^\s*\.(bi-[a-z0-9-]+)::?before\s*$/.exec(sel); if (m) names.add(m[1]); });
+                        }
+                    } catch { /* unreadable (file://): the common icons and stored names still work */ }
+                }
+                this.biNames = [...names].sort();
+                this.biNameSet = new Set(this.biNames);
+                return this.biNames;
+            }
+
+            /** Is a stored icon name drawable? Unknown only when the set could be read and the name is not in it. */
+            liveIconKnown(name) {
+                const all = this.bootstrapIconNames();
+                return !all.length || this.biNameSet.has(name);
+            }
+
+            liveRuleIconButton(r, i, field) {
+                const icon = r.icon ? safeIcon(r.icon, '') : '', known = icon && this.liveIconKnown(icon);
+                const what = !icon ? 'no icon' : (known ? icon.slice(3) : `${icon} (not in this icon set)`);
+                const open = !!(this.liveIconPick && this.liveIconPick.index === i);
+                const b = field('button', 'btn btn-sm btn-outline-secondary live-rule-icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(open),
+                    'aria-label': `Rule ${i + 1}: icon, ${what}. Choose an icon`, title: icon ? `Icon: ${icon}` : 'Choose an icon (optional)' });
+                if (known) b.append(field('i', `bi ${icon}`, { 'aria-hidden': 'true' }));
+                else if (icon) { const u = field('span', 'live-rule-icon-unknown', { 'aria-hidden': 'true' }); u.textContent = '?'; b.append(u); }
+                else b.append(field('i', 'bi bi-dash text-muted', { 'aria-hidden': 'true' }));
+                b.append(field('i', 'bi bi-caret-down-fill extra-small', { 'aria-hidden': 'true' }));
+                b.addEventListener('click', () => this.openLiveIconPicker(b, i));
+                return b;
+            }
+
+            /** Builds the picker once: search, No icon, Common and All icons grids (no markup strings: names are set as text and classes). */
+            liveIconPickerEl() {
+                let el = document.getElementById('live-icon-picker');
+                if (el) return el;
+                const mk = (tag, cls, attrs = {}) => { const n = document.createElement(tag); if (cls) n.className = cls; Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+                el = mk('div', 'live-icon-picker border rounded shadow bg-white p-2', { id: 'live-icon-picker', role: 'dialog', 'aria-label': 'Choose an icon' });
+                el.hidden = true;
+                const top = mk('div', 'd-flex gap-1 mb-2');
+                const search = mk('input', 'form-control form-control-sm shadow-none', { id: 'live-icon-search', type: 'search', placeholder: 'Search icons', 'aria-label': 'Search icons', autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
+                const none = mk('button', 'btn btn-sm btn-outline-secondary text-nowrap live-icon-none', { type: 'button' });
+                none.textContent = 'No icon';
+                top.append(search, none);
+                const scroll = mk('div', 'live-icon-scroll');
+                const cell = (name) => { const c = mk('button', 'live-icon-cell', { type: 'button', tabindex: '-1', 'data-icon': name, title: name.slice(3), 'aria-label': name.slice(3) }); c.append(mk('i', `bi ${name}`, { 'aria-hidden': 'true' })); return c; };
+                const section = (id, label, names) => {
+                    const h = mk('div', 'extra-small fw-bold text-muted mb-1 live-icon-heading', { id: `live-icon-h-${id}` }); h.textContent = label;
+                    const g = mk('div', 'live-icon-grid', { role: 'group', 'aria-labelledby': h.id, 'data-icon-group': id });
+                    g.append(...names.map(cell));
+                    return [h, g];
+                };
+                const common = LIVE_ICON_COMMON.filter(n => this.liveIconKnown(n)), rest = this.bootstrapIconNames().filter(n => !LIVE_ICON_COMMON.includes(n));
+                scroll.append(...section('common', 'Common', common), ...(rest.length ? section('all', 'All icons', rest) : []));
+                const empty = mk('div', 'extra-small text-muted p-2 live-icon-empty', { role: 'status' });
+                empty.hidden = true; empty.textContent = 'No icons match.';
+                scroll.append(empty);
+                el.append(top, scroll);
+                document.body.append(el);
+                search.addEventListener('input', () => this.filterLiveIconPicker());
+                none.addEventListener('click', () => this.chooseLiveIcon(''));
+                scroll.addEventListener('click', (ev) => { const c = ev.target.closest('.live-icon-cell'); if (c) this.chooseLiveIcon(c.dataset.icon); });
+                el.addEventListener('keydown', (ev) => this.liveIconPickerKey(ev));
+                document.addEventListener('pointerdown', (ev) => {
+                    if (el.hidden || el.contains(ev.target) || (ev.target.closest && ev.target.closest('.live-rule-icon-btn'))) return;
+                    this.closeLiveIconPicker(false);
+                }, true);
+                return el;
+            }
+
+            /** Opens the picker for rule `index` under (or above) its button, inside the viewport. */
+            openLiveIconPicker(btn, index) {
+                const el = this.liveIconPickerEl();
+                if (!el.hidden && this.liveIconPick && this.liveIconPick.index === index) { this.closeLiveIconPicker(true); return; }
+                const item = this.liveSelectedItem(), rule = item && item.liveStatus && item.liveStatus.rules[index];
+                if (!rule) return;
+                document.querySelectorAll('#props-live-rules .live-rule-icon-btn[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+                this.liveIconPick = { index, itemId: item.id, current: rule.icon || '' };
+                const search = document.getElementById('live-icon-search');
+                search.value = '';
+                this.filterLiveIconPicker();
+                el.querySelectorAll('.live-icon-cell').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.icon === rule.icon)));
+                el.hidden = false;
+                const vw = document.documentElement.clientWidth, vh = window.innerHeight, rect = btn.getBoundingClientRect();
+                const w = Math.min(340, vw - 16), below = vh - rect.bottom - 12, above = rect.top - 12;
+                const h = Math.max(160, Math.min(380, Math.max(below, above)));
+                el.style.width = `${w}px`; el.style.maxHeight = `${h}px`;
+                el.style.left = `${Math.max(8, Math.min(rect.left, vw - w - 8))}px`;
+                el.style.top = `${below >= Math.min(h, 240) || below >= above ? Math.min(rect.bottom + 4, vh - h - 4) : Math.max(4, rect.top - 4 - Math.min(h, el.offsetHeight))}px`;
+                btn.setAttribute('aria-expanded', 'true');
+                search.focus({ preventScroll: true });
+            }
+
+            /** Closes the picker; with refocus, focus goes back to the rule's icon button. */
+            closeLiveIconPicker(refocus) {
+                const el = document.getElementById('live-icon-picker'), pick = this.liveIconPick;
+                if (!el || el.hidden) return;
+                el.hidden = true;
+                this.liveIconPick = null;
+                const btn = pick && document.querySelector(`#props-live-rules .live-rule-row[data-index="${pick.index}"] .live-rule-icon-btn`);
+                if (btn) { btn.setAttribute('aria-expanded', 'false'); if (refocus) btn.focus({ preventScroll: true }); }
+            }
+
+            /** Stores the chosen icon ('' = none) on the rule, through safeIcon(); one undo step. */
+            chooseLiveIcon(name) {
+                const pick = this.liveIconPick, item = this.liveSelectedItem();
+                if (!pick || !item || item.id !== pick.itemId) { this.closeLiveIconPicker(false); return; }
+                const icon = name ? safeIcon(name, '') : '';
+                if (name && !icon) return;
+                this.closeLiveIconPicker(false);
+                if (icon !== pick.current) {
+                    this.editLiveRules(rs => { if (!rs[pick.index]) return; rs[pick.index] = Object.assign({}, rs[pick.index], { icon }); if (!icon) delete rs[pick.index].icon; }, icon ? `Set the status rule icon to ${icon}` : 'Removed the status rule icon');
+                }
+                const btn = document.querySelector(`#props-live-rules .live-rule-row[data-index="${pick.index}"] .live-rule-icon-btn`);
+                if (btn) btn.focus({ preventScroll: true });
+            }
+
+            filterLiveIconPicker() {
+                const el = document.getElementById('live-icon-picker');
+                if (!el) return;
+                const q = document.getElementById('live-icon-search').value.trim().toLowerCase().replace(/^bi-/, '').replace(/\s+/g, '-');
+                let any = false;
+                el.querySelectorAll('.live-icon-grid').forEach(g => {
+                    let n = 0;
+                    g.querySelectorAll('.live-icon-cell').forEach(c => { const hide = !!q && !c.dataset.icon.slice(3).includes(q); c.hidden = hide; if (!hide) n++; });
+                    g.hidden = !n; document.getElementById(g.getAttribute('aria-labelledby')).hidden = !n;
+                    any = any || n > 0;
+                });
+                el.querySelector('.live-icon-empty').hidden = any;
+            }
+
+            /** Keys inside the picker; they never reach the canvas shortcuts. */
+            liveIconPickerKey(ev) {
+                ev.stopPropagation();
+                const el = document.getElementById('live-icon-picker'), search = document.getElementById('live-icon-search');
+                const cells = () => [...el.querySelectorAll('.live-icon-grid:not([hidden]) .live-icon-cell:not([hidden])')];
+                if (ev.key === 'Escape') { ev.preventDefault(); this.closeLiveIconPicker(true); return; }
+                if (ev.target === search) {
+                    if (ev.key === 'ArrowDown') { const c = cells()[0]; if (c) { ev.preventDefault(); c.focus(); c.scrollIntoView({ block: 'nearest' }); } }
+                    else if (ev.key === 'Enter') { ev.preventDefault(); const c = cells()[0]; if (c) this.chooseLiveIcon(c.dataset.icon); }
+                    return;
+                }
+                const cur = ev.target.closest && ev.target.closest('.live-icon-cell');
+                if (!cur) return;
+                if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.chooseLiveIcon(cur.dataset.icon); return; }
+                const list = cells(), i = list.indexOf(cur);
+                let next = null;
+                if (ev.key === 'ArrowRight') next = list[i + 1];
+                else if (ev.key === 'ArrowLeft') next = i > 0 ? list[i - 1] : search;
+                else if (ev.key === 'Home') next = list[0];
+                else if (ev.key === 'End') next = list[list.length - 1];
+                else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                    // The nearest cell in the next row below / above (rows can be short at the end of a section).
+                    const r = cur.getBoundingClientRect(), down = ev.key === 'ArrowDown', cx = r.left + r.width / 2;
+                    const step = down ? 1 : -1;
+                    let rowTop = null;
+                    for (let k = i + step; k >= 0 && k < list.length; k += step) {
+                        const b = list[k].getBoundingClientRect();
+                        if (rowTop === null) { if (down ? b.top > r.top + 2 : b.top < r.top - 2) rowTop = b.top; else continue; }
+                        if (Math.abs(b.top - rowTop) > 2) break;
+                        if (!next || Math.abs(b.left + b.width / 2 - cx) < Math.abs(next.getBoundingClientRect().left + next.getBoundingClientRect().width / 2 - cx)) next = list[k];
+                    }
+                    if (!next && !down) next = search;
+                } else return;
+                ev.preventDefault();
+                if (next) { next.focus(); if (next !== search) next.scrollIntoView({ block: 'nearest' }); }
+            }
+            // ── end status rule icon picker ──
 
             /** Changes the selected item's status check (one undo step; a property edit, so allowed in review mode). */
             updateItemLiveStatus(mutate, message) {
@@ -15109,7 +15472,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const fixed = { process: 'Process', datastore: 'Data store', interactor: 'External entity', infrastructure: 'Infrastructure', custom_image: 'Image',
                     boundary: 'Trust zone', boundary_line: 'Trust boundary line', swimlane: 'Swimlane', step_activity: 'Step', textbox: 'Text box', headline: 'Headline', table: 'Table' };
                 let label = fixed[t];
-                if (!label && isDiagramShape(t)) label = `${({ c4: 'C4', uml: 'UML', bpmn: 'BPMN', erd: 'ERD' })[DIAGRAM_SHAPES[t].group] || ''} ${DIAGRAM_SHAPES[t].label.toLowerCase()}`.trim();
+                if (!label && isDiagramShape(t)) label = `${({ c4: 'C4', uml: 'UML', bpmn: 'BPMN', erd: 'ERD', mindmap: 'Mind map' })[DIAGRAM_SHAPES[t].group] || ''} ${DIAGRAM_SHAPES[t].label.toLowerCase()}`.trim();
                 if (!label) label = (FLOWCHART_DEFAULTS[t] || ATTACK_SHAPE_DEFAULTS[t] || LANE_CONTAINER_DEFAULTS[t] || {}).label || t;
                 return variant === '3d' ? `${label}, 3D` : label;
             }
@@ -15169,7 +15532,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (this.trustAnalysis && flows.some(f => (this.trustAnalysis.crossings.get(f.id) || {}).crosses)) add('crossing', 'crossing', 'Crosses a boundary');
                 const targets = new Set([...shown, ...flows.map(f => f.id)]);
                 if (s.threats.some(t => targets.has(t.elementId))) add('threat', 'threat', 'Has threats');
-                if (elements.some(e => e.secProps && e.secProps.isCrownJewel === 'true')) add('crown', 'crown', 'Crown jewel');
+                if (elements.some(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true')) add('crown', 'crown', 'Crown jewel');
                 // Colours as drawn: black is the default, and disabled and encrypted flows are drawn in their own colour.
                 const colours = [...new Set(flows.filter(f => f.color && f.color !== 'black' && FLOW_LEGEND_COLOURS[f.color] && !f.isDisabled
                     && !(f.secProps && f.secProps.encrypted === 'true')).map(f => f.color))].sort();
@@ -15306,7 +15669,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                         // Flowchart, attack-tree and diagram shapes: the canvas's own outline, scaled down.
                         const t = kind, d = (isDiagramShape(t) ? DIAGRAM_SHAPES[t] : fcLikeDefaults(t)) || FLOWCHART_DEFAULTS.fc_process;
                         const sample = e.sample || {}, fill = hex(sample.fcFillColor, d.fill), stroke = hex(sample.fcStrokeColor, d.stroke);
-                        const w = e.threeD ? 120 : d.w, h = e.threeD ? 100 : d.h, k = Math.min(20 / w, 14 / h);
+                        // 3D variants are drawn lower than the canvas's 120 × 100 box (about 60% of the old 14 px symbol), so they sit in the row.
+                        const w = e.threeD ? 120 : d.w, h = e.threeD ? 50 : d.h, k = Math.min(20 / w, 14 / h);
                         const inner = el('g', { transform: `translate(${x + (20 - w * k) / 2}, ${y - h * k / 2}) scale(${k})` });
                         try {
                             if (isDiagramShape(t)) this.renderDiagramShapeSvg(inner, t, w, h, fill, stroke, 1.4 / k, '', { type: t, ...(d.props || {}) }, true);
@@ -15539,6 +15903,8 @@ Orders DB,down,datastore,App,,,</pre></div>
             // Per flow: f.traffic = { on, speed: slow|normal|fast, style: dashes|dots } (style, not layout: allowed in review
             // mode). View: this.trafficAnimation (☰ → View → Animate traffic, per browser, default on) pauses every overlay
             // by a class on the canvas, so toggling it needs no redraw. prefers-reduced-motion always shows the still form.
+            // f.traffic.when === 'up' (1.27): drawn only while liveFlowIsUp(f); the controls are repeated in the Status check
+            // section (#props-live-anim, #props-live-anim-speed) and edit the same values.
             // Hook for live status: this.trafficOverride, an optional in-memory Map(flowId → { on?, speed?, style? }) laid
             // over f.traffic when drawing (never saved or exported); set it, then call renderSvgDiagramElements().
             setupTrafficAnimation() {
@@ -15549,7 +15915,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const edit = (change, what) => {
                     const flow = this.state.flows.find(f => f.id === this.state.selectedFlowId);
                     if (!flow) return;
-                    flow.traffic = Object.assign(normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' }, change);
+                    flow.traffic = normalizeTraffic(Object.assign(normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' }, change));
                     this.logEvent('CHANGE', `Traffic animation on data flow "${toText(flow.name)}": ${what}`);
                     this.renderSvgDiagramElements();
                     this.renderFlowTrafficProps();
@@ -15561,6 +15927,31 @@ Orders DB,down,datastore,App,,,</pre></div>
                 document.getElementById('props-flow-traffic-style').addEventListener('change', (ev) => {
                     if (TRAFFIC_STYLES.includes(ev.target.value)) edit({ style: ev.target.value }, `style ${ev.target.value}`);
                 });
+                const whenLabel = { always: 'always', up: 'only while the status is up', off: 'off' };
+                document.getElementById('props-flow-traffic-when').addEventListener('change', (ev) => {
+                    if (ev.target.value === 'always' || ev.target.value === 'up') edit({ when: ev.target.value }, whenLabel[ev.target.value]);
+                });
+                document.getElementById('props-live-anim').addEventListener('change', (ev) => {
+                    const v = ev.target.value;
+                    if (v === 'off') edit({ on: false }, 'off');
+                    else if (v === 'always' || v === 'up') edit({ on: true, when: v }, whenLabel[v]);
+                });
+                document.getElementById('props-live-anim-speed').addEventListener('change', (ev) => {
+                    if (TRAFFIC_SPEEDS.includes(ev.target.value)) edit({ speed: ev.target.value }, `speed ${ev.target.value}`);
+                });
+            }
+
+            /**
+             * Is the flow's live status up now? Only with live status on, a status check on the flow and a fresh result
+             * without an error whose state or value means up (up, ok, online, healthy, resolves, a 2xx/3xx code).
+             * Anything else (down, degraded, no data, pending, stale, live status off) counts as not up.
+             */
+            liveFlowIsUp(f) {
+                const look = this.liveLookFor(f);
+                if (!look || (look.state !== 'match' && look.state !== 'nomatch') || !look.result || look.result.error) return false;
+                const st = toText(look.result.state).toLowerCase(), v = toText(look.result.value).trim().toLowerCase();
+                if (st) return st === 'up';
+                return /^(up|ok|online|healthy|resolves|redirect|[23]\d\d)$/.test(v);
             }
 
             applyTrafficAnimationSetting() {
@@ -15582,6 +15973,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const ov = this.trafficOverride && typeof this.trafficOverride.get === 'function' ? this.trafficOverride.get(f.id) : null;
                 const t = Object.assign({}, isPlainObject(f.traffic) ? f.traffic : null, isPlainObject(ov) ? ov : null);
                 if (t.on !== true || f.isDisabled) return null;   // a disabled flow carries no traffic
+                if (t.when === 'up' && !this.liveFlowIsUp(f)) return null;   // only while up: still when down or unknown
                 return { speed: TRAFFIC_SPEEDS.includes(t.speed) ? t.speed : 'normal', style: TRAFFIC_STYLES.includes(t.style) ? t.style : 'dashes' };
             }
 
@@ -15610,12 +16002,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!box) return;
                 const flow = !(this.state.selectedElementIds || []).length && this.state.selectedFlowId ? this.state.flows.find(f => f.id === this.state.selectedFlowId) : null;
                 box.classList.toggle('d-none', !flow);
+                const liveBox = document.getElementById('box-props-live-anim');
+                if (liveBox) liveBox.classList.toggle('d-none', !flow);
                 if (!flow) return;
                 const t = normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' };
                 document.getElementById('props-flow-traffic-switch').checked = t.on;
-                const speed = document.getElementById('props-flow-traffic-speed'), style = document.getElementById('props-flow-traffic-style');
-                speed.value = t.speed; style.value = t.style;
-                speed.disabled = style.disabled = !t.on;
+                const speed = document.getElementById('props-flow-traffic-speed'), style = document.getElementById('props-flow-traffic-style'), when = document.getElementById('props-flow-traffic-when');
+                speed.value = t.speed; style.value = t.style; when.value = t.when === 'up' ? 'up' : 'always';
+                speed.disabled = style.disabled = when.disabled = !t.on;
+                document.getElementById('props-live-anim').value = trafficMode(t);
+                const liveSpeed = document.getElementById('props-live-anim-speed');
+                liveSpeed.value = t.speed; liveSpeed.disabled = !t.on;
             }
             // ── end traffic animation ──
 
@@ -16629,6 +17026,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (bw < 5 || bh < 5) return;
                 this.state.selectedElementIds = []; this.state.selectedFlowId = null;
                 this.state.elements.forEach(el => {
+                    if (el.locked) return;   // a locked shape is selected by clicking it, never by the box
                     let x1 = el.x, y1 = el.y, x2 = el.x + (el.width || 240), y2 = el.y + (el.height || 80);
                     if (el.type === 'boundary_line') {   // a line's extent, not a default box at its start point
                         x1 = Math.min(el.x, el.x2); x2 = Math.max(el.x, el.x2); y1 = Math.min(el.y, el.y2); y2 = Math.max(el.y, el.y2);
@@ -16817,6 +17215,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 ['secProps', 'icon', 'iconColor', 'fcFillColor', 'fcStrokeColor', 'fcStrokeWidth', 'width', 'height', 'stencilTags'].forEach(k => delete el[k]);   // a new type: the stencil's kinds no longer apply
                 Object.assign(el, JSON.parse(JSON.stringify(def.props)));
                 el.type = newType;
+                if (!MODEL_NODE_TYPES[newType]) delete el.placedFrom;   // no longer a threat modelling component
                 if (el.secProps) Object.keys(el.secProps).forEach(k => { if (k in oldSec) el.secProps[k] = oldSec[k]; });
                 if (customIcon && 'icon' in def.props) el.icon = oldIcon;
                 el.x = this.snapValue(cx - def.width / 2); el.y = this.snapValue(cy - def.height / 2);
@@ -17139,7 +17538,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             }
 
             generateSecurityStatusBadgesHtml(node) {
-                if (!node.secProps) return '';
+                if (!elementSecProps(node)) return '';
                 let html = '';
                 const keyIconMappings = {
                     runAsAdmin: { icon: 'bi-exclamation-octagon-fill', color: 'text-danger', label: 'High Privilege Context' },
@@ -17269,7 +17668,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         }
                     });
                     g.appendChild(mk('rect', { width: geo.w, height: geo.h }, 'tt-table-frame'));
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isItemLocked(t)) g.appendChild(this.ttResizeHandle(t, geo.w, geo.h));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isPositionLocked(t)) g.appendChild(this.ttResizeHandle(t, geo.w, geo.h));
                     this.attachNodeEventHandlersLayers(t, g);
                     this.dom.layerNodes.appendChild(g);
                 });
@@ -17344,26 +17743,26 @@ Orders DB,down,datastore,App,,,</pre></div>
                             g.appendChild(mk('rect', { x: l.x + 3, y: l.y + 3, width: Math.max(0, l.w - 6), height: Math.max(0, l.h - 6), rx: 6, 'data-lane': hit }, 'tt-lane-drop'));
                         }
                     }
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isItemLocked(c)) g.appendChild(this.ttResizeHandle(c, w, h));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !this.isPositionLocked(c)) g.appendChild(this.ttResizeHandle(c, w, h));
                     this.attachNodeEventHandlersLayers(c, g);
                     this.dom.layerSwimlanes.appendChild(g);
                 });
             }
 
-            /** Moving a lane container carries the shapes whose centre is inside it (zones and containers only when wholly inside). */
+            /** Moving a lane container or a boundary cloud carries the shapes whose centre is inside it (zones and containers only when wholly inside). */
             ttAddContainerContents(dragIds) {
                 const els = this.state.elements;
                 [...dragIds].forEach(id => {
                     const box = els.find(e => e.id === id);
-                    if (!box || !LANE_CONTAINER_TYPES.has(box.type)) return;
+                    if (!box || !(LANE_CONTAINER_TYPES.has(box.type) || DIAGRAM_BACKDROP_TYPES.has(box.type))) return;
                     const bx = toNumber(box.x, 0), by = toNumber(box.y, 0), bw = toNumber(box.width, 0), bh = toNumber(box.height, 0);
                     els.forEach(e => {
                         if (dragIds.has(e.id) || e.pageId !== box.pageId || ['boundary_line', 'swimlane'].includes(e.type)) return;
-                        if (this.isItemLocked(e) || !this.isItemVisible(e)) return;   // locked or hidden layers stay put
+                        if (this.isPositionLocked(e) || !this.isItemVisible(e)) return;   // locked shapes and locked or hidden layers stay put
                         const w = e.width || 240, h = e.height || 80;
                         const whole = e.x >= bx && e.y >= by && e.x + w <= bx + bw && e.y + h <= by + bh;
                         const centre = e.x + w / 2 >= bx && e.x + w / 2 <= bx + bw && e.y + h / 2 >= by && e.y + h / 2 <= by + bh;
-                        if (e.type === 'boundary' || LANE_CONTAINER_TYPES.has(e.type) ? whole : centre) dragIds.add(e.id);
+                        if (e.type === 'boundary' || LANE_CONTAINER_TYPES.has(e.type) || DIAGRAM_BACKDROP_TYPES.has(e.type) ? whole : centre) dragIds.add(e.id);
                     });
                 });
             }
@@ -17669,7 +18068,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const newRowStarts = rowHeights.reduce((acc, h, i) => { acc.push(i ? acc[i - 1] + rowHeights[i - 1] : g.rowStarts[0]); return acc; }, []);
                     // Keep each node at its offset inside its cell (moving along with the cell), at least `pad` from the borders.
                     assigned.forEach(a => {
-                        if (this.isItemLocked(a.el)) return;   // a locked layer's shapes stay exactly where they are
+                        if (this.isPositionLocked(a.el)) return;   // locked shapes and a locked layer's shapes stay exactly where they are
                         a.el.x = newColStarts[a.c] + Math.max(pad, a.el.x - g.colStarts[a.c]);
                         a.el.y = newRowStarts[a.r] + Math.max(pad, a.el.y - g.rowStarts[a.r]);
                     });
@@ -18202,7 +18601,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         w.push({ level: 'info', code: 'MC-STRIDE-FIT', text: `Threat ${t.id} (${t.category}) is on ${nameOf(e)}, a ${MODEL_NODE_TYPES[e.type]}; ${t.category} does not usually apply to that type. Check the threat, or move it to the right component.`, id: e.id });
                 });
                 const threatTargets = new Set(this.state.threats.map(t => t.elementId));
-                this.state.elements.filter(e => e.secProps && e.secProps.isCrownJewel === 'true' && !threatTargets.has(e.id))
+                this.state.elements.filter(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true' && !threatTargets.has(e.id))
                     .forEach(e => w.push({ level: 'warning', code: 'MC-CROWN', text: `Crown jewel ${nameOf(e)} has no threats recorded yet.`, id: e.id }));
                 const mitDone = (t) => (t.mitigationIds || []).some(id => { const m = this.mitigationById(id); return m && MITIGATION_DONE.includes(m.status); });
                 const noPlan = this.state.threats.filter(t => (t.status === 'Mitigated / Resolved' || t.status === 'Partially mitigated') && !toText(t.mitigationExplanation).trim() && !mitDone(t));
@@ -18308,7 +18707,12 @@ Orders DB,down,datastore,App,,,</pre></div>
                 // Filters (kept for the session only): component, STRIDE category and why it is suggested.
                 const flt = this.insightsFilter || (this.insightsFilter = { item: '', category: '', source: '' });
                 if (flt.item && !pending.some(f => f.item.id === flt.item)) flt.item = '';
-                const shown = pending.filter(f => (!flt.item || f.item.id === flt.item) && (!flt.category || f.rule.category === flt.category) && (!flt.source || f.source === flt.source))
+                // One selected threat-capable item (component or flow): only its suggestions, until "Show all" (which lasts
+                // until the selection changes). Nothing, several or a non-threat item selected: everything, as before.
+                const scopeItem = this.insightsSelectionItem();
+                if (!scopeItem || scopeItem.id !== this.insightsScopeShowAllFor) this.insightsScopeShowAllFor = null;
+                const scope = scopeItem && this.insightsScopeShowAllFor !== scopeItem.id ? scopeItem : null;
+                const shown = pending.filter(f => (scope ? f.item.id === scope.id : (!flt.item || f.item.id === flt.item)) && (!flt.category || f.rule.category === flt.category) && (!flt.source || f.source === flt.source))
                     .sort((a, b) => (a.source === 'model' ? 0 : 1) - (b.source === 'model' ? 0 : 1));
                 const rsHead = el('div', 'd-flex justify-content-between align-items-center mb-1 gap-2');
                 rsHead.appendChild(el('div', 'fw-bold small', `Threats suggested by your model (${pending.length} not yet in the register${shown.length !== pending.length ? `, ${shown.length} shown` : ''})`));
@@ -18317,6 +18721,14 @@ Orders DB,down,datastore,App,,,</pre></div>
                     b.type = 'button'; b.id = 'btn-insights-add-all'; b.addEventListener('click', () => this.addRuleThreats(shown)); rsHead.appendChild(b);
                 }
                 rs.appendChild(rsHead);
+                if (scope) {
+                    const line = el('div', 'extra-small text-muted mb-1 d-flex flex-wrap align-items-center gap-1'); line.id = 'insights-selection-scope';
+                    line.setAttribute('role', 'status');
+                    const allBtn = el('button', 'btn btn-link btn-sm p-0 align-baseline extra-small', 'Show all'); allBtn.type = 'button'; allBtn.id = 'btn-insights-scope-all';
+                    allBtn.addEventListener('click', () => { this.insightsScopeShowAllFor = scope.id; this.renderInsights(); const next = document.getElementById('insights-filter-item') || document.getElementById('btn-insights-add-all'); if (next) next.focus(); });   // focus stays in the list's controls
+                    line.append(el('span', '', `Showing suggestions for ${toText(scope.name) || 'unnamed'}`), el('span', '', '·'), allBtn);
+                    rs.appendChild(line);
+                }
                 if (pending.length) {
                     const bar = el('div', 'd-flex flex-wrap gap-1 mb-1'); bar.id = 'insights-filters';
                     const mkSelect = (id, label, key, options) => {
@@ -18327,7 +18739,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     };
                     const items = [...new Map(pending.map(f => [f.item.id, f.item])).values()];
                     const count = (pred) => pending.filter(pred).length;
-                    mkSelect('insights-filter-item', 'Filter suggestions by component', 'item', [['', 'All components'], ...items.map(it => [it.id, `${toText(it.name) || 'unnamed'} (${count(f => f.item.id === it.id)})`])]);
+                    if (!scope) mkSelect('insights-filter-item', 'Filter suggestions by component', 'item', [['', 'All components'], ...items.map(it => [it.id, `${toText(it.name) || 'unnamed'} (${count(f => f.item.id === it.id)})`])]);
                     mkSelect('insights-filter-category', 'Filter suggestions by STRIDE category', 'category', [['', 'All categories'], ...STRIDE_CATEGORIES.filter(c => count(f => f.rule.category === c)).map(c => [c, `${c} (${count(f => f.rule.category === c)})`])]);
                     mkSelect('insights-filter-source', 'Filter suggestions by why they are suggested', 'source', [['', 'All reasons'], ['model', `From switches, flows and boundaries (${count(f => f.source === 'model')})`], ['recognised', `From the icon or name (${count(f => f.source === 'recognised')})`]]);
                     rs.appendChild(bar);
@@ -18335,7 +18747,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!findings.length) rs.appendChild(el('div', 'text-muted extra-small', 'No rule matches. Set security switches on components and flows (e.g. "encrypted", "stores PII") and draw trust boundaries to get suggestions.'));
                 else {
                     // Same behaviour as the Threat Templates panel: only open suggestions are listed.
-                    if (pending.length && !shown.length) rs.appendChild(el('div', 'text-muted extra-small', 'No open suggestions match these filters.'));
+                    if (pending.length && !shown.length) rs.appendChild(el('div', 'text-muted extra-small', scope ? `No open suggestions for ${toText(scope.name) || 'this item'}${flt.category || flt.source ? ' with these filters' : ''}.` : 'No open suggestions match these filters.'));
                     if (shown.length) {
                         const list = el('div', 'list-group list-group-flush border rounded'); list.id = 'insights-suggestion-list';
                         list.style.maxHeight = '340px'; list.style.overflowY = 'auto';
@@ -18434,6 +18846,15 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             /** The shapes that are parts of the modelled system (processes, stores, entities, infrastructure, images, flowchart shapes). */
             modelComponents() { return this.state.elements.filter(e => MODEL_COMPONENT_TYPES.has(e.type)); }
+
+            /** The one selected item that gets rule suggestions (a model component or a flow), or null. */
+            insightsSelectionItem() {
+                const s = this.state, ids = s.selectedElementIds || [];
+                if (s.selectedFlowId && !ids.length) return s.flows.find(f => f.id === s.selectedFlowId) || null;
+                if (ids.length !== 1 || s.selectedFlowId) return null;
+                const e = s.elements.find(x => x.id === ids[0]);
+                return e && MODEL_COMPONENT_TYPES.has(e.type) ? e : null;
+            }
 
             attackPathNames(path) {
                 const byId = new Map(this.state.elements.map(e => [e.id, e]));
@@ -18889,6 +19310,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 this.applyLayerVisibility();
                 this.applyAttackPathHighlight();
                 this.applyPageLinkBadges();
+                this.applyLockBadges();
                 this.applyLiveStatusOverlay();   // live status: indicators, labels, card colours
                 this.applyCanvasAccessibility();
                 this.renderMinimap();
@@ -18911,7 +19333,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     g.setAttribute('tabindex', '0');
                     g.setAttribute('role', 'button');
                     g.setAttribute('aria-pressed', this.state.selectedElementIds.includes(el.id) ? 'true' : 'false');
-                    g.setAttribute('aria-label', `${typeLabel[el.type] || (ATTACK_SHAPE_DEFAULTS[el.type] && ATTACK_SHAPE_DEFAULTS[el.type].label) || (isDiagramShape(el.type) && DIAGRAM_SHAPES[el.type].label) || el.type.replace(/^fc_/, 'Shape ').replace(/_/g, ' ')}: ${el.name || 'unnamed'}${n ? `, ${n} threat${n === 1 ? '' : 's'}` : ''}`);
+                    g.setAttribute('aria-label', `${typeLabel[el.type] || (ATTACK_SHAPE_DEFAULTS[el.type] && ATTACK_SHAPE_DEFAULTS[el.type].label) || (isDiagramShape(el.type) && DIAGRAM_SHAPES[el.type].label) || el.type.replace(/^fc_/, 'Shape ').replace(/_/g, ' ')}: ${el.name || 'unnamed'}${n ? `, ${n} threat${n === 1 ? '' : 's'}` : ''}${el.locked ? ', position locked' : ''}`);
                 });
                 const flowById = new Map(this.state.flows.map(f => [f.id, f]));
                 this.dom.svg.querySelectorAll('g[data-flow-id]').forEach(g => {
@@ -19072,7 +19494,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         g.appendChild(mainVLine);
                     }
 
-                    if (!this.isItemLocked(swim) && !this.state.reviewMode) this.appendSwimlaneResizeHandles(swim, g, totalW, totalH);
+                    if (!this.isPositionLocked(swim) && !this.state.reviewMode) this.appendSwimlaneResizeHandles(swim, g, totalW, totalH);
 
                     // Highlight the cell a dragged node will be dropped into.
                     const drop = this.swimlaneDropTarget;
@@ -19126,7 +19548,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     txt.setAttribute('fill', b.isDisabled ? '#6c757d' : '#b70918'); txt.setAttribute('font-size', '11px'); txt.setAttribute('font-weight', 'bold');
                     txt.textContent = b.name.toUpperCase(); g.appendChild(txt);
 
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode) g.appendChild(this.createResizeHandleSvgDOMItem(b));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !this.state.reviewMode && !b.locked) g.appendChild(this.createResizeHandleSvgDOMItem(b));
                     this.attachNodeEventHandlersLayers(b, g); this.dom.layerBoundaries.appendChild(g);
                 });
 
@@ -19146,7 +19568,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     path.setAttribute('stroke-width', isSelected ? '4' : '3'); path.setAttribute('stroke-dasharray', '6,4');
                     gLine.appendChild(path);
 
-                    if (isSelected && !this.state.reviewMode) {
+                    if (isSelected && !this.state.reviewMode && !bl.locked) {   // a locked line keeps its ends and bend
                         const startH = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
                         startH.setAttribute('cx', bl.x); startH.setAttribute('cy', bl.y); startH.setAttribute('r', '6');
                         startH.setAttribute('fill', '#0d6efd'); startH.setAttribute('stroke', '#ffffff'); startH.setAttribute('stroke-width', '1.5');
@@ -19497,7 +19919,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                 });
 
                 this.hideQuickAddGhost();   // anchor dots are recreated, so their hover state is lost
-                this.state.elements.filter(e => e.type !== 'boundary' && e.type !== 'boundary_line' && e.type !== 'swimlane' && !TT_DECOR_TYPES.includes(e.type)).forEach(rawNode => {
+                this.state.elements.filter(e => e.type !== 'boundary' && e.type !== 'boundary_line' && e.type !== 'swimlane' && !TT_DECOR_TYPES.includes(e.type))
+                    .sort((a, b) => DIAGRAM_BACKDROP_TYPES.has(b.type) - DIAGRAM_BACKDROP_TYPES.has(a.type))   // boundary clouds first (stable: model order among them)
+                    .forEach(rawNode => {
                     const node = this.liveNodeView(rawNode);   // live status: a recoloured copy to draw; rawNode is the stored shape
                     const isSelected = this.state.selectedElementIds.includes(node.id);
                     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -19693,7 +20117,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         g.appendChild(foreignObj);
                     }
 
-                    if (node.secProps && node.secProps.isCrownJewel === 'true') {
+                    if (elementSecProps(node) && node.secProps.isCrownJewel === 'true') {
                         const crownBadgeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                         const crownFO = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
                         crownFO.setAttribute('width', '44'); crownFO.setAttribute('height', '44'); crownFO.setAttribute('class', 'badge-fo');
@@ -19789,7 +20213,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                         });
                     }
 
-                    if (isSelected && this.state.selectedElementIds.length === 1 && !node.hideTextAndBox && !this.state.reviewMode) g.appendChild(this.createResizeHandleSvgDOMItem(rawNode));
+                    if (isSelected && this.state.selectedElementIds.length === 1 && !node.hideTextAndBox && !this.state.reviewMode && !rawNode.locked) g.appendChild(this.createResizeHandleSvgDOMItem(rawNode));
                     this.attachNodeEventHandlersLayers(rawNode, g); this.dom.layerNodes.appendChild(g);
 
                 });
@@ -19804,6 +20228,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 handle.setAttribute('class', 'canvas-resize-handle');
                 handle.addEventListener('mousedown', (ev) => {
                     ev.stopPropagation(); ev.preventDefault(); if (ev.button !== 0) return;
+                    if (this.isPositionLocked(this.state.elements.find(e => e.id === item.id))) return;   // Lock position: no resize
                     this.resizingElementId = item.id; this.resizeStartDims = { width: w, height: h };
                     this.resizeStartCanvasCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
                 }); return handle;
@@ -19827,14 +20252,16 @@ Orders DB,down,datastore,App,,,</pre></div>
                     this.isDraggingElements = true;
                     this.dragStartCanvasCoords = this.convertClientScreenCoordinatesToCanvasSpace(ev.clientX, ev.clientY);
 
-                    const dragIds = new Set(this.state.selectedElementIds);
-                    this.state.selectedElementIds.forEach(id => {
+                    // Locked shapes stay where they are; the rest of the selection (or group) moves without them.
+                    const movable = this.state.selectedElementIds.filter(id => !this.isPositionLocked(this.state.elements.find(el => el.id === id)));
+                    const dragIds = new Set(movable);
+                    movable.forEach(id => {
                         const matched = this.state.elements.find(el => el.id === id);
                         if (matched && matched.type === 'swimlane' && matched.cellAssignments) {
                             matched.cellAssignments.forEach(assign => {
-                                // A lane carries its contents, except shapes on locked or hidden layers, which stay put.
+                                // A lane carries its contents, except locked shapes and shapes on locked or hidden layers, which stay put.
                                 const inner = this.state.elements.find(el => el.id === assign.id);
-                                if (inner && !this.isItemLocked(inner) && this.isItemVisible(inner)) dragIds.add(assign.id);
+                                if (inner && !this.isPositionLocked(inner) && this.isItemVisible(inner)) dragIds.add(assign.id);
                             });
                         }
                     });
@@ -20113,6 +20540,25 @@ Orders DB,down,datastore,App,,,</pre></div>
                         add('rect', { x: 0, y: 0, width: w, height: h, ...paint }, 'box');
                         add('rect', { x: 0, y: 0, width: w, height: Math.min(28, h), fill: stroke, stroke, 'stroke-width': sw }, 'header');
                         break;
+                    case 'mm_central':
+                        add('ellipse', { cx, cy, rx: Math.max(1, cx - sw), ry: Math.max(1, cy - sw), ...paint, 'stroke-width': sw * 1.5 }, 'ellipse');
+                        break;
+                    case 'mm_main': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(14, h / 3), ...paint }, 'box'); break;
+                    case 'mm_subtopic': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(w, h) / 2, ...paint }, 'pill'); break;
+                    case 'mm_floating': add('rect', { x: 0, y: 0, width: w, height: h, rx: Math.min(12, h / 3), ...paint, 'stroke-dasharray': `${sw * 3},${sw * 2}` }, 'box'); break;
+                    case 'mm_note': {   // a sticky note with its bottom-right corner folded up
+                        const f = Math.min(w, h) * 0.22;
+                        add('path', { d: `M0,0 H${w} V${h - f} L${w - f},${h} H0 Z`, ...paint }, 'page');
+                        add('path', { d: `M${w},${h - f} L${w - f},${h - f} L${w - f},${h} Z`, fill: stroke, 'fill-opacity': 0.25, stroke, 'stroke-width': sw, 'stroke-linejoin': 'round' }, 'fold');
+                        break;
+                    }
+                    case 'mm_summary': {   // a curly brace "}" over the full height, its point at the middle of the right side
+                        add('rect', { x: 0, y: 0, width: w, height: h, fill: 'transparent', stroke: 'none' });   // hit area
+                        const x0 = sw, x1 = w * 0.5, x2 = Math.max(x1 + 1, w - sw), c = Math.min(h * 0.12, w * 0.6);
+                        add('path', { d: `M${x0},${sw} C${x1},${sw} ${x1},${sw} ${x1},${sw + c} V${cy - c} C${x1},${cy} ${x1},${cy} ${x2},${cy} C${x1},${cy} ${x1},${cy} ${x1},${cy + c} V${h - sw - c} C${x1},${h - sw} ${x1},${h - sw} ${x0},${h - sw}`, ...line, stroke: lineStroke, 'stroke-linejoin': 'round' }, 'brace');
+                        break;
+                    }
+                    case 'mm_boundary': add('path', { d: cloudPath(w, h), ...paint, 'fill-opacity': 0.55 }, 'cloud'); break;
                     default:
                         add('rect', { x: 0, y: 0, width: w, height: h, ...paint }, 'box');
                 }
@@ -20188,6 +20634,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                     });
                     return;
                 }
+                if (type === 'mm_summary') {   // the name beside the brace's point
+                    this.wrapDiagramText(name, 160, 12).slice(0, 3).forEach((l, i, all) => text(w + 8, h / 2 + (i - (all.length - 1) / 2) * 15, l, { size: 12, anchor: 'start', outside: true }));
+                    return;
+                }
+                if (type === 'mm_boundary') {   // the name in the top-left corner, like a container title
+                    const m = Math.max(4, Math.min(24, Math.min(w, h) * 0.08));
+                    text(m + 10, m + 14, this.fitDiagramText(name, w - 2 * m - 20, 13), { size: 13, weight: '700', anchor: 'start' });
+                    return;
+                }
+                const mm = { mm_central: [16, '700', 44], mm_main: [14, '700', 20], mm_subtopic: [12, '600', Math.max(16, h * 0.8)], mm_floating: [12, '600', 20], mm_note: [12, '400', 16] }[type];
+                if (mm) { block(this.wrapDiagramText(name, w - mm[2], mm[0]).map(l => [l, mm[0], mm[1], 'name']), 0, type === 'mm_note' ? h - Math.min(w, h) * 0.12 : h); return; }
                 // Use case, note, package, task: the name, wrapped, in the middle of the shape (below a package's tab).
                 const top = type === 'uml_package' ? Math.min(22, h * 0.2) : 0;
                 block(this.wrapDiagramText(name, w - (type === 'uml_usecase' ? 30 : 16), 12).map(l => [l, 12, '600', 'name']), top, h);
@@ -20689,8 +21146,22 @@ Orders DB,down,datastore,App,,,</pre></div>
             alignSelection(mode) {
                 if (this.blockedByReviewMode('align shapes')) return 0;
                 const moves = computeAlignment(this.alignableSelection(), mode);
+                // Locked shapes count as references (align to them) but never move.
+                this.state.elements.forEach(e => { if (e.locked && moves.has(e.id)) moves.delete(e.id); });
                 if (moves.size === 0) return 0;
-                this.state.elements.forEach(e => { const m = moves.get(e.id); if (m) { e.x = m.x; e.y = m.y; } });
+                // A moved container or boundary cloud carries its contents by the same offset (contents found before
+                // anything moves; contents that are aligned themselves keep their own position).
+                const carried = new Map();
+                this.state.elements.forEach(box => {
+                    const m = moves.get(box.id);
+                    if (!m || !(LANE_CONTAINER_TYPES.has(box.type) || DIAGRAM_BACKDROP_TYPES.has(box.type))) return;
+                    const inside = new Set([box.id]); this.ttAddContainerContents(inside); inside.delete(box.id);
+                    inside.forEach(id => { if (!moves.has(id) && !carried.has(id)) carried.set(id, { dx: m.x - box.x, dy: m.y - box.y }); });
+                });
+                this.state.elements.forEach(e => {
+                    const m = moves.get(e.id), c = carried.get(e.id);
+                    if (m) { e.x = m.x; e.y = m.y; } else if (c) { e.x += c.dx; e.y += c.dy; }
+                });
                 this.layoutSwimlanes();   // the lanes' own adjustment belongs to the same undo step
                 const label = { left: 'left', center: 'centres', right: 'right', top: 'top', middle: 'middles', bottom: 'bottom', hspace: 'spaced across', vspace: 'spaced down' }[mode];
                 this.logEvent('CHANGE', `Aligned ${moves.size} element${moves.size === 1 ? '' : 's'} (${label})`);
@@ -20817,6 +21288,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
             updatePropertiesInspectorViewCore() {
                 this.updateAlignToolbar();
+                this.updateLockControls();
                 this.updateFormatPainterButton();
                 const boxIds = ['box-props-node-type', 'box-props-standard-name', 'box-props-status-state', 'box-props-icon-customization', 'box-props-flow-routing', 'box-props-step-activity', 'box-props-text-offset', 'box-props-textbox-textarea', 'box-props-headline-customization', 'box-props-security', 'box-props-zdepth', 'box-props-custom-image', 'box-props-isometric-toggle', 'box-props-swimlane', 'box-props-flowchart'];
                 boxIds.push('box-props-table', 'box-props-lanes');   // table and lane containers
@@ -21221,7 +21693,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const secBox = document.getElementById('box-props-security');
                 if (secBox) secBox.classList.add('d-none');
 
-                if (!targetItem.secProps || targetItem.type === 'infrastructure' || !targetItem.type) return;
+                if (!elementSecProps(targetItem) || targetItem.type === 'infrastructure' || !targetItem.type) return;   // attack shapes: none (1.27)
 
                 const labelsGlossary = {
                     unauthAccess: "Unauthenticated Access Allowed", isPrivilegedUser: "Is Privileged User Context", runAsAdmin: "Runs with High System Privileges",
@@ -21609,7 +22081,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     const hostPage = (this.state.pages || []).length > 1 && hostEl ? this.pageById(hostEl.pageId) : null;
                     const componentName = (connectedNode ? connectedNode.name : (connectedFlow ? connectedFlow.name : 'Unknown')) + (hostPage ? ` (${hostPage.name})` : '');
 
-                    const isCrownJewelActive = connectedNode && connectedNode.secProps && connectedNode.secProps.isCrownJewel === 'true';
+                    const isCrownJewelActive = !!elementSecProps(connectedNode) && connectedNode.secProps.isCrownJewel === 'true';
 
                     const goldCrownPrefixHtml = isCrownJewelActive ? `
                         <i class="fas fa-crown text-warning me-1 align-middle" style="font-size: 11px;" title="Crown Jewel Asset Ingress Target"></i>
@@ -21882,7 +22354,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     inside.sort((a, b) => (a.width * a.height) - (b.width * b.height));   // innermost zone wins
                     return inside[0] || null;
                 };
-                const skip = ['boundary', 'boundary_line', 'textbox', 'headline', 'swimlane', ...TT_DECOR_TYPES];
+                const skip = ['boundary', 'boundary_line', 'textbox', 'headline', 'swimlane', ...TT_DECOR_TYPES, 'mm_boundary', 'mm_summary'];   // areas and the brace are not nodes
                 const nodes = this.state.elements.filter(e => !skip.includes(e.type) && onPage(e));
                 const ids = new Map(nodes.map((e, i) => [e.id, `n${i + 1}`]));
                 const shape = (e) => {
@@ -21896,7 +22368,9 @@ Orders DB,down,datastore,App,,,</pre></div>
                         case 'fc_terminator': return `([${l}])`;
                         case 'fc_connector': return e.threeD ? `[(${l})]` : `((${l}))`;
                         case 'fc_data': case 'fc_manual_input': return `[/${l}/]`;
-                        case 'step_activity': return `>${l}]`;
+                        case 'step_activity': case 'mm_note': return `>${l}]`;
+                        case 'mm_central': return `((${l}))`;
+                        case 'mm_subtopic': return `([${l}])`;
                         default: return `(${l})`;   // processes and other shapes: rounded box
                     }
                 };
@@ -21926,7 +22400,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                     edgeIndex++;
                 });
                 const withThreats = nodes.filter(e => threatCount.get(e.id)).map(e => ids.get(e.id));
-                const crown = nodes.filter(e => e.secProps && e.secProps.isCrownJewel === 'true').map(e => ids.get(e.id));
+                const crown = nodes.filter(e => elementSecProps(e) && e.secProps.isCrownJewel === 'true').map(e => ids.get(e.id));
                 lines.push('    classDef threat stroke:#dc3545,stroke-width:3px');
                 lines.push('    classDef crown fill:#fff3cd,stroke:#ffc107,stroke-width:3px');
                 zones.forEach((z, i) => lines.push(`    style z${i + 1} stroke:#dc3545,stroke-dasharray: 6 4,fill:none`));

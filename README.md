@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.26.1** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.27.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,13 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.27.0**
+*   **Lock position:** a locked shape stays put (drag, arrow keys, align, layout, resize) and is skipped by box selection, but can still be clicked and edited. Right-click → *Lock position*.
+*   **Mind map shapes** under Architecture & Process Diagrams: central topic, main topic, subtopic, floating topic, note, summary bracket and boundary cloud.
+*   **Insights follow the selection:** select a component or flow to see only its suggested threats.
+*   **Traffic animation tied to status:** *Only while up* animates a flow only while its status check is up; a searchable **icon picker** for status rules.
+*   Status checks are no longer offered on attack-tree shapes, activity steps and tables; 3D shapes in the legend are lower.
 
 **1.26.1** fixes 27 bugs from a second bug check: a touch long-press that could run a menu item, switching to a synced model with outside pictures, stale or cut-off git lists, Browse links (`.git`, branch links, GitHub users), a diagram file built to freeze the tab, arrow directions, draw.io groups and tables, Threat Dragon details, and undo after a damaged saved model. See the [changelog](CHANGELOG.md).
 
@@ -217,7 +224,7 @@ The Activity Log tab is hidden in every built-in profile; show it with **☰ →
 
 ### Live status: colour the diagram from real data
 
-Shapes and lines behave as usual until you tick **Status check** in Properties; then the status options appear.
+Shapes and lines behave as usual until you tick **Status check** in Properties; then the status options appear. Components placed from the Threat Modelling palette section, attack-tree shapes, activity steps and tables have no status check (processes, data stores and external entities added as Ready-made nodes, from a status file or by import keep it).
 
 1. **A Google Sheet:** put the names in one column and their status in the column to the right, for example `Service | Status | Latency` with rows like `API | up | 120`. Share the sheet as *Anyone with the link can view* and copy its link. In **☰ → Settings… → Live status**, click **Add a source**, choose *Google Sheet or CSV* and paste the link. Use the share link, not a *Publish to web* link: those redirect, and redirects are not followed. Optionally choose the name and value columns by header, letter or number.
 2. **A JSON feed:** add a *JSON* source with an `https://` address that returns `[{"name":"API","status":"up","latency":120}]` or `{"API":"up"}`. Other field names and a path such as `data.services` can be set.
@@ -225,7 +232,7 @@ Shapes and lines behave as usual until you tick **Status check** in Properties; 
    - *Web (HTTPS):* an address. You get the status code when the server allows it (CORS), otherwise only up or down.
    - *Reachability (HTTPS):* up or down plus the round-trip time. Browsers cannot send a real ping (ICMP), so this is a timed HTTPS request.
    - *DNS lookup:* resolves or not, through DNS-over-HTTPS. The host name is sent to Cloudflare or Google, whichever you choose.
-4. **Rules** run top to bottom and the first match wins: *equals*, *not equals*, *contains* (use `|` for alternatives such as `up|ok`), *less / greater than* a number, *latency above / below* a number of milliseconds, *no data / error*, and *anything else*. Each rule sets a fill, a border (for a line: the line colour), an optional icon and a label. Add as many as you need.
+4. **Rules** run top to bottom and the first match wins: *equals*, *not equals*, *contains* (use `|` for alternatives such as `up|ok`), *less / greater than* a number, *latency above / below* a number of milliseconds, *no data / error*, and *anything else*. Each rule sets a fill, a border (for a line: the line colour), an optional icon (click the icon button to search every Bootstrap icon) and a label. Add as many as you need.
 5. **Start it** with **☰ → View → Canvas → Live status** (or the switch in Settings). The first time a host is needed, Settings lists it and asks you to allow it: nothing is contacted before that, so a model from someone else cannot make your browser call addresses you did not approve. The refresh interval is 60 seconds by default (at least 10) and can be set per source; *Refresh now* checks at once, and checking pauses while the tab is hidden.
 
 Hover the small dot on a shape to see its value, latency and time. Grey means waiting for approval, or data older than twice the interval. Sources and rules are saved in the model and its exports (a colleague gets them); the results never are. State changes such as up → down are written to the activity log.
@@ -257,7 +264,7 @@ Hover the small dot on a shape to see its value, latency and time. Grey means wa
 
 ### Traffic animation
 
-Select a data flow and, in **Properties → Traffic animation**, turn on *Animate traffic*. Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
+Select a data flow and, in **Properties → Traffic animation**, set *Animate* to *Always*, or to *Only while up* to animate it only while its status check says up (it stands still when down, unknown or when live status is off). Choose a *Speed* (slow, normal, fast) and a *Style* (moving dashes or moving dots). The traffic runs from source to target, both ways on a two-way flow. **☰ → View → Canvas → Animate traffic** pauses every animation (remembered in this browser), and with *reduce motion* set in your system the lines stay still. PNG exports and printouts show the plain diagram.
 
 ### Title block and legend
 
@@ -292,6 +299,7 @@ The **Attack Paths & Trees** palette section follows MITRE Attack Flow and attac
 | Escape | Cancel drawing a connection or a drag in progress; otherwise deselect. In the ☰ menu, close one level |
 | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y | Undo / redo |
 | Ctrl/Cmd+C, Ctrl/Cmd+V | Copy / paste components (with the data flows between them) |
+| Shift+F10 or the Menu key → *Lock position* | Lock or unlock the selected shapes |
 
 ---
 

@@ -5,6 +5,21 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.27.0
+
+### Added
+
+*   **Lock position:** right-click a shape (or use Properties, or the align toolbar) → *Lock position*. A locked shape shows a small padlock, can still be clicked, edited and deleted, but is skipped by box selection and Select all and is never moved or resized by dragging (also as part of a group or a multi-selection), arrow keys, align/distribute, swimlane layout or resize handles. Saved with the model; the padlock is not printed or exported.
+*   **Mind map shapes:** a new *Mind map* group under Architecture & Process Diagrams with a central topic, main topic, subtopic, floating topic, note, summary bracket and boundary cloud (drawn behind other shapes and carrying what is inside it). Drawing-only, like UML, BPMN and ERD; connect them with the usual connectors.
+*   **Insights follow the selection:** with one component or data flow selected, *Threats suggested by your model* lists only its suggestions ("Showing suggestions for … · Show all").
+*   **Traffic animation tied to status:** a flow's *Animate* choice is *Off*, *Always* or *Only while up* (animates only while its status check says up). The choice and the speed are also in the flow's Status check section.
+*   **Icon picker for status rules:** a button with the chosen icon opens a searchable grid of every Bootstrap icon (common ones first), usable with the keyboard.
+
+### Changed
+
+*   **Status check only where it fits:** components placed from the Threat Modelling palette section (recorded as `placedFrom: "threat"` in the model; the same types added as Ready-made nodes, from a status file or by import keep their check), attack-tree shapes, activity steps and tables no longer offer a status check, and attack-tree shapes no longer have Security Controls switches. Settings already stored on them are kept in the file but ignored.
+*   **Legend:** 3D shapes are drawn lower, about 60% of the previous height.
+
 ## 1.26.1
 
 ### Fixed
