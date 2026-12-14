@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.27.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.28.0** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -56,6 +56,11 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 ---
 
 ## What's new 🆕
+
+**1.28.0**
+*   **Live status on icons:** the icon itself takes the status colour (or glows in it, your choice per shape) instead of showing a dot.
+*   **Pulse:** a status rule can make its shape or flow pulse while it matches, at the speed you choose.
+*   **Traffic that follows a node's status:** a flow's moving traffic can take the colour and speed of its start or end node's status.
 
 **1.27.0**
 *   **Lock position:** a locked shape stays put (drag, arrow keys, align, layout, resize) and is skipped by box selection, but can still be clicked and edited. Right-click → *Lock position*.

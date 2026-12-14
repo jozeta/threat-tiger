@@ -5,6 +5,14 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.28.0
+
+### Added
+
+*   **Live status on icons:** shapes shown as an icon (Data Nodes & Icons, infrastructure, Ready-made nodes in icon look) no longer get a status dot; the icon itself takes the matching rule's colour, and hovering it shows the value, latency and time. **Icon style** per shape: *Colour the icon* (picture icons become a one-colour silhouette) or *Glow behind the icon* (the icon keeps its own colours and gets a glow in the rule's colour). The rule's border colour is disabled for icons.
+*   **Pulse:** every status rule can make its shape or flow pulse (a growing, fading glow in the rule's colour) while it matches, slow, normal or fast. Still with *reduce motion*; never printed or exported.
+*   **Traffic that follows a node's status:** *Follow status of* (start node, end node or both) in a flow's Traffic animation section colours the moving traffic with the followed node's matching rule; each rule's *Flows following this: speed* (stopped, slow, normal, fast) sets how fast. With both ends, the rule further down its list wins.
+
 ## 1.27.0
 
 ### Added

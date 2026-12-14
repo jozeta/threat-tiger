@@ -59,6 +59,8 @@ test('following the start node: the traffic takes its rule colour (fill, else bo
   const status = await open(page, model(T({ follow: 'source' })), 'name,status\na,up\nb,down\n');
   await liveOnAndRefresh(page);
   expect(await look(page, 'f-1')).toEqual({ stroke: GREEN, speed: 'fast' });
+  // What is drawn, not only the attribute: the light canvas paints dashes white by CSS.
+  expect(await traffic(page, 'f-1').first().evaluate((p) => getComputedStyle(p).stroke)).toBe('rgb(25, 135, 84)');
   expect(await lineStroke(page, 'f-1')).not.toBe(GREEN);   // the line itself keeps its colour
   status.body = 'name,status\na,slow\nb,up\n';
   await refresh(page);
