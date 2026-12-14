@@ -379,3 +379,45 @@ test('a switch the server refuses with 401 forgets the token for this page', asy
   }, [gh('pay.json'), gh('b.json')]);
   expect(has).toBe(false);
 });
+
+// Review of 1.26.1: branch links whose branch name has "/" and branch links on GitHub Enterprise.
+test('Import → Browse resolves a branch link whose branch name contains "/"', async ({ page }) => {
+  const calls = await fakeServers(page, (url) => {
+    if (url.pathname === '/repos/acme/models') return { json: { default_branch: 'main' } };
+    if (url.pathname === '/repos/acme/models/branches') return { json: [{ name: 'main' }, { name: 'release' }, { name: 'release/2.0' }] };
+    if (url.pathname === '/repos/acme/models/git/trees/release/2.0') return { json: { tree: [], truncated: false } };
+    if (url.pathname === '/api/v4/projects/grp%2Fproj') return { json: { default_branch: 'main' } };
+    if (url.pathname === '/api/v4/projects/grp%2Fproj/repository/branches') return { json: [{ name: 'main' }, { name: 'feature/login' }] };
+    if (url.pathname === '/api/v4/projects/grp%2Fproj/repository/tree') return { json: [] };
+    return null;
+  });
+  await openApp(page, { session: demoSession() });
+  await clickControl(page, '#btn-import-git');
+  const browse = async (input, status) => {
+    calls.length = 0;
+    await page.fill('#git-import-repo', input);
+    await page.click('#btn-git-import-browse');
+    await expect(page.locator('#git-import-status')).toContainText(status);
+    return [...calls];
+  };
+  let c = await browse('https://github.com/acme/models/tree/release/2.0', 'acme/models (release/2.0)');
+  expect(c).toContain('api.github.com/repos/acme/models/git/trees/release/2.0?recursive=1');
+  c = await browse('https://github.com/acme/models/blob/release/2.0/models/a.json', 'acme/models (release/2.0)');
+  c = await browse('https://gitlab.com/grp/proj/-/tree/feature/login/docs', 'grp/proj (feature/login)');
+  expect(c.some(x => x.includes('ref=feature%2Flogin') || x.includes('ref=feature/login'))).toBe(true);
+});
+
+test('Import → Browse falls back to GitHub Enterprise for a branch link too', async ({ page }) => {
+  const calls = await fakeServers(page, (url) => {
+    if (url.host !== 'code.example.com') return null;
+    if (url.pathname === '/api/v3/repos/acme/models') return { json: { default_branch: 'main' } };
+    if (url.pathname === '/api/v3/repos/acme/models/git/trees/dev') return { json: { tree: [], truncated: false } };
+    return null;   // GitLab's /api/v4 answers 404
+  });
+  await openApp(page, { session: demoSession() });
+  await clickControl(page, '#btn-import-git');
+  await page.fill('#git-import-repo', 'https://code.example.com/acme/models/tree/dev');
+  await page.click('#btn-git-import-browse');
+  await expect(page.locator('#git-import-status')).toContainText('acme/models (dev)');
+  expect(calls).toContain('code.example.com/api/v3/repos/acme/models/git/trees/dev?recursive=1');
+});

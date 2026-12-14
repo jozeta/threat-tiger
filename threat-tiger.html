@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ZjiWG5k3iUdYHZ238eb9D4aD9+4dgQ7xMuHL1G+zmXw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ivr/iJklHQ39iXKH5I6vLiZrKE/ywHaOTHFSw4XxjjA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -6359,7 +6359,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.26.0';
+        const APP_VERSION = '1.26.1';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -22094,14 +22094,15 @@ Orders DB,down,datastore,App,,,</pre></div>
                         // GitHub: <owner>/<repo>[/tree|blob/<branch>/…]; GitLab: <group…>/<project>[/-/tree|blob/<branch>/…]. A clone address ends in .git.
                         const ghLike = dash < 0 && ['tree', 'blob'].includes(segs[2]);
                         const repoSegs = (dash >= 0 ? segs.slice(0, dash) : ghLike ? segs.slice(0, 2) : segs).map((x, i, a) => i === a.length - 1 ? x.replace(/\.git$/i, '') : x);
-                        const branch = (dash >= 0 && ['tree', 'blob'].includes(segs[dash + 1]) ? segs[dash + 2] : ghLike ? segs[3] : undefined) || undefined;
+                        // Everything after tree|blob: the branch name (which may itself contain "/") followed by a folder or file path.
+                        const refPath = dash >= 0 && ['tree', 'blob'].includes(segs[dash + 1]) ? segs.slice(dash + 2) : ghLike ? segs.slice(3) : [];
                         if (u.host === 'github.com' && repoSegs.length === 1) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: repoSegs[0] };
-                        else if (u.host === 'github.com') target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/'), branch };
-                        else if (dash >= 0 || /(^|\.)gitlab\./i.test(u.host)) target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), branch };
+                        else if (u.host === 'github.com') target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: repoSegs.slice(0, 2).join('/'), refPath };
+                        else if (dash >= 0 || /(^|\.)gitlab\./i.test(u.host)) target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), refPath };
                         else {
-                            target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), branch };
+                            target = { provider: 'gitlab', host: u.origin, repo: repoSegs.join('/'), refPath };
                             // Not obviously GitLab: an owner/repository path may be GitHub Enterprise (tried below if GitLab does not know it).
-                            if (repoSegs.length === 2) target.orEnterprise = { provider: 'github', host: `${u.origin}/api/v3`, repo: repoSegs.join('/'), branch };
+                            if (repoSegs.length === 2) target.orEnterprise = { provider: 'github', host: `${u.origin}/api/v3`, repo: repoSegs.join('/'), refPath };
                         }
                     } else if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, repo: input };
                     else if (/^[A-Za-z0-9-]{1,39}$/.test(input)) target = { provider: 'github', host: GIT_PROVIDERS.github.host, user: input };
@@ -22146,6 +22147,17 @@ Orders DB,down,datastore,App,,,</pre></div>
                             return await this.browseGitRepository(target.orEnterprise);
                         }
                     }
+                    const ref = Array.isArray(target.refPath) ? target.refPath : [];
+                    if (ref.length === 1) branch = ref[0];
+                    else if (ref.length > 1) {
+                        // A branch link: the branch is the longest leading part of the path that names a real branch.
+                        let names; try { names = new Set(await GitRemote.branches(base, token)); } catch { names = new Set(); }   // unknown: first segment
+                        names.add(branch);
+                        let pick = '';
+                        for (let n = ref.length; n >= 1 && !pick; n--) { const c = ref.slice(0, n).join('/'); if (names.has(c)) pick = c; }
+                        branch = pick || ref[0];
+                    }
+                    if (!normalizeGitSync({ ...base, branch })) throw new GitSyncError(`The branch name "${branch}" has characters this app cannot sync to (it may use letters, digits, . _ - and /).`);
                     const cfgFor = (path) => normalizeGitSync({ ...base, branch, path });
                     const tree = await GitRemote.tree({ ...base, branch }, token);
                     const rank = (p) => (/\.threat-tiger\.json$/i.test(p) ? 0 : /(^|\/)threat[-_ ]?model[^/]*\.json$/i.test(p) ? 1 : /threat|model/i.test(p) ? 2 : 3);
