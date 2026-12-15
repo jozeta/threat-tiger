@@ -4,7 +4,7 @@
 
 Threat Tiger is a single HTML file plus a few local assets. It needs no installation, no database and no internet connection, and it never sends your data anywhere: your architecture and threat assessments stay in your browser and in the files you export.
 
-**Current version: 1.28.2** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
+**Current version: 1.28.3** (also shown in the app under Help & License). See [What's new](#whats-new-) and the [changelog](CHANGELOG.md).
 
 A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tiger.html](https://jozeta.github.io/threat-tiger/threat-tiger.html)
 
@@ -57,8 +57,11 @@ A demo site is available here: [https://jozeta.github.io/threat-tiger/threat-tig
 
 ## What's new 🆕
 
+**1.28.3**
+*   **No thin line under followed traffic:** while a line's traffic follows a node, only the moving dashes or dots and the arrowhead show (a selected line, print and PNG still draw the line).
+
 **1.28.2**
-*   **A line that follows its nodes ignores its own status check:** with *Follow status of* on, the line's own status rules no longer colour, label or pulse it (only the moving traffic shows the node's status), and its Status check section folds to one line.
+*   **A line that follows its nodes ignores its own status check:** with *Follow status of* on, the line's own status rules no longer colour, label or pulse it (only the moving traffic shows the node's status), and its Status check section folds to one line. On screen the moving traffic then replaces the thin line under it.
 
 **1.28.1**
 *   **Only while up follows the nodes:** a flow set to animate *Only while up* now uses the connected nodes' status when they have a status check (the ones it follows, or both ends), otherwise the line's own. When the nodes decide, the line's own status check is switched off, so it never shows two animations.

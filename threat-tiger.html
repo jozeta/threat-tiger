@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Sw2lqOhk7CQhpwDgkmtTSZ4QpnjfCL+wIAUA3Jhpa1s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-aX0fBcRDEh1DmMeOPPSLkeKeL2rDySIAX6k5QqaawNk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -747,6 +747,7 @@
         .tt-traffic-paused .flow-traffic { animation: none; }   /* View → Animate traffic off: a static dashed or dotted line */
         @media (prefers-reduced-motion: reduce) { .flow-traffic { animation: none !important; } }
         @media print { .flow-traffic { display: none; } }
+        @media screen { #canvas-svg .flow-line.tt-line-followed { stroke-opacity: 0; } #canvas-svg .ap-on .flow-line.tt-line-followed { stroke-opacity: 1; } }   /* followed traffic replaces the plain line on screen (print and PNG have no traffic, so they keep it) */
         /* ── end traffic animation ── */
 
         .node-element.valid-flow-target .node-shape-rect {
@@ -5920,7 +5921,7 @@ Orders DB,down,datastore,App,,,</pre></div>
     <div class="tt-help-kicker">Live data</div>
     <h3 id="help-h-traffic" tabindex="-1"><i class="bi bi-three-dots" aria-hidden="true"></i>Traffic animation</h3>
     <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast: half, normal and double speed), a <strong>Style</strong> (moving dashes or moving dots) and when to <strong>Animate</strong>: always, or <em>only while the connected nodes are up</em>: the connected nodes’ status when they have a status check, otherwise the line’s own. The nodes used are those named in <em>Follow status of</em>, or both ends when it is Off; every one of them with a status check must be up (a node without one is left out). A node is up when Live status is on and its latest result is fresh, without an error, and says up (up, ok, online, healthy, resolves, redirect or a 2xx/3xx code); down, no data, waiting or stale keep the line still. When the nodes decide, the flow’s own Status check is off (kept in the model, greyed out in Properties), so the line shows only the traffic, never a second glow or colour of its own. When none of them has a status check (for example shapes placed from the Threat Modeling section), the line’s own status check decides, as before; with no check anywhere the line stays still and Properties says to add one. Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
-    <p><strong>Follow status of</strong> (Start node, End node or Both) makes the traffic follow a connected node’s live status: it takes the colour of the node’s matching rule (fill, else border) and that rule’s <em>Flows following this: speed</em> (stopped, slow, normal or fast; <em>As set on the flow</em> keeps the flow’s own speed, and <em>stopped</em> shows the plain line). With <em>Both</em>, the node whose matching rule is further down its list wins (later rules are usually the worse states); a tie goes to the start node. When the node has no status check, nothing matches, it is waiting or stale, or Live status is off, the flow keeps its own colour and speed. Combined with <em>Only while the connected nodes are up</em>, traffic moves only while the followed node (or both, with Both; those with a status check) is up and its speed is not stopped. While the traffic follows a node that has a status check, the line’s own status check is off: its rules no longer colour, label or pulse the line (only the moving traffic shows the node’s status), and its Status check section in Properties folds to one line. The setting is kept, and comes back when you set <em>Follow status of</em> to Off.</p>
+    <p><strong>Follow status of</strong> (Start node, End node or Both) makes the traffic follow a connected node’s live status: it takes the colour of the node’s matching rule (fill, else border) and that rule’s <em>Flows following this: speed</em> (stopped, slow, normal or fast; <em>As set on the flow</em> keeps the flow’s own speed, and <em>stopped</em> shows the plain line). With <em>Both</em>, the node whose matching rule is further down its list wins (later rules are usually the worse states); a tie goes to the start node. When the node has no status check, nothing matches, it is waiting or stale, or Live status is off, the flow keeps its own colour and speed. Combined with <em>Only while the connected nodes are up</em>, traffic moves only while the followed node (or both, with Both; those with a status check) is up and its speed is not stopped. While the traffic follows a node that has a status check, the line’s own status check is off: its rules no longer colour, label or pulse the line (only the moving traffic shows the node’s status), and its Status check section in Properties folds to one line. On screen the moving traffic then replaces the thin line under it (the arrowhead stays; a selected line, a highlighted attack path, print and PNG show the line). The setting is kept, and comes back when you set <em>Follow status of</em> to Off.</p>
     <p>☰ → View → Canvas → <em>Animate traffic</em> pauses every animation (remembered in this browser), and with <em>reduce motion</em> set in your system the lines stay still. PNG exports and printouts show the plain diagram.</p>
 </section>
 
@@ -6445,7 +6446,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.28.2';
+        const APP_VERSION = '1.28.3';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -11510,7 +11511,8 @@ Orders DB,down,datastore,App,,,</pre></div>
                     clone.classList.remove('ap-active');
                     clone.querySelectorAll('.ap-dim, .ap-on').forEach(n => n.classList.remove('ap-dim', 'ap-on'));
                     clone.querySelectorAll('.page-link-badge, .lock-badge').forEach(n => n.remove());   // drill-down and lock badges are controls, not content
-                    clone.querySelectorAll('.flow-traffic, .live-status-pulse').forEach(n => n.remove());   // traffic animation and the status pulse are a live view, not content
+                    clone.querySelectorAll('.flow-traffic, .live-status-pulse').forEach(n => n.remove());
+                    clone.querySelectorAll('.tt-line-followed').forEach(n => n.classList.remove('tt-line-followed'));   // no traffic in the picture: draw the line   // traffic animation and the status pulse are a live view, not content
 
                     // 5. Setup clone dimensions & viewbox
                     clone.setAttribute('width', width);
@@ -16168,6 +16170,7 @@ Orders DB,down,datastore,App,,,</pre></div>
             appendTrafficOverlays(g, f, pathD, line) {
                 const t = this.flowTraffic(f);
                 if (!t) return;
+                if (t.colour && this.state.selectedFlowId !== f.id) line.classList.add('tt-line-followed');   // 1.28.3: only the followed traffic shows; selected, the line is the highlight
                 const w = parseFloat(line.getAttribute('stroke-width')) || 2;
                 const legs = f.isBidirectional ? ['', ' tt-traffic-back'] : [''];
                 legs.forEach(extra => {
