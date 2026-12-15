@@ -36,7 +36,8 @@ const flowG = (page) => page.locator('#canvas-svg g[data-flow-id="f-1"]');
 // Everything that decides how the line itself looks (not the moving traffic drawn on top of it).
 const lineLook = (page) => flowG(page).evaluate((g) => {
   const line = g.querySelector('path.flow-line'), cs = getComputedStyle(line);
-  return { gClass: g.getAttribute('class'), lineClass: line.getAttribute('class'), stroke: cs.stroke, width: cs.strokeWidth, dash: cs.strokeDasharray, filter: cs.filter, opacity: cs.opacity,
+  return { gClass: g.getAttribute('class'), lineClass: [...line.classList].filter((c) => c !== 'tt-line-followed').join(' '),   // 1.28.3 hides the line under followed traffic
+    stroke: cs.stroke, width: cs.strokeWidth, dash: cs.strokeDasharray, filter: cs.filter, opacity: cs.opacity,
     extras: [...g.querySelectorAll('[class*="live-status"]')].map((n) => n.getAttribute('class')) };
 });
 const selectFlow = (page) => page.evaluate(() => { app.state.selectedElementIds = []; app.handleFlowSelectionEvent('f-1'); });
@@ -90,4 +91,51 @@ test('a followed node that is disabled, or whose check cannot run, does not swit
   await expect(flowG(page).locator('[class*="live-status-label"]')).not.toHaveCount(0);
   await page.evaluate(() => { const f = app.state.flows[0]; f.traffic = { ...f.traffic, follow: 'target' }; app.refreshAppViewVisualWorkspace(); });
   expect(await page.evaluate(() => app.liveItems().map((i) => i.id))).toContain('f-1');   // end node with a missing source: the line's own check
+});
+
+// ── 1.28.3: while followed traffic is drawn, the plain line under it is hidden (on screen only) ──
+
+const lineOpacity = (page) => flowG(page).locator('path.flow-line').evaluate((l) => getComputedStyle(l).strokeOpacity);
+
+test('followed traffic hides the thin line under it; the arrowhead stays; the line comes back when the traffic stops', async ({ page }) => {
+  await open(page, model(T({ follow: 'source' })));
+  expect(await lineOpacity(page)).toBe('1');   // live status off: no traffic, the plain line
+  await liveOnAndRefresh(page);
+  await expect(flowG(page).locator('path.flow-traffic')).toHaveCount(1);
+  expect(await lineOpacity(page)).toBe('0');
+  expect(await flowG(page).locator('path.flow-line').getAttribute('marker-end')).toMatch(/^url\(#/);   // arrowhead kept
+  // Selected: the line is the selection highlight, so it shows.
+  await selectFlow(page);
+  expect(await lineOpacity(page)).toBe('1');
+  await page.evaluate(() => { app.state.selectedFlowId = null; app.refreshAppViewVisualWorkspace(); });
+  expect(await lineOpacity(page)).toBe('0');
+  // The followed rule stops the traffic: the plain line again.
+  await page.evaluate(() => { app.state.elements[0].liveStatus.rules[0].trafficSpeed = 'stopped'; app.refreshAppViewVisualWorkspace(); });
+  await expect(flowG(page).locator('path.flow-traffic')).toHaveCount(0);
+  expect(await lineOpacity(page)).toBe('1');
+});
+
+test('a flow with traffic that does not follow a node keeps its line; print shows the line', async ({ page }) => {
+  await open(page, model(T({ follow: 'source' }), (m) => { m.flows.push({ ...m.flows[0], id: 'f-2', traffic: T(), liveStatus: undefined, sourceAnchor: 'bottom-2', targetAnchor: 'bottom-2' }); }));
+  await liveOnAndRefresh(page);
+  expect(await page.locator('#canvas-svg g[data-flow-id="f-2"] path.flow-line').evaluate((l) => getComputedStyle(l).strokeOpacity)).toBe('1');
+  expect(await lineOpacity(page)).toBe('0');
+  await page.emulateMedia({ media: 'print' });
+  expect(await lineOpacity(page)).toBe('1');   // print has no traffic, so the line shows
+});
+
+test('PNG export draws the line (the export has no traffic)', async ({ page }) => {
+  await open(page, model(T({ follow: 'source' })));
+  await liveOnAndRefresh(page);
+  expect(await lineOpacity(page)).toBe('0');
+  await page.evaluate(() => {
+    window.__svgDumps = [];
+    const orig = XMLSerializer.prototype.serializeToString;
+    XMLSerializer.prototype.serializeToString = function (n) { const s = orig.call(this, n); if (n && n.id === 'canvas-svg') window.__svgDumps.push(s); return s; };
+  });
+  await Promise.all([page.waitForEvent('download'), page.click('#btn-canvas-save-png')]);
+  const dump = await page.evaluate(() => window.__svgDumps.join('\n'));
+  expect(dump).toMatch(/<path[^>]*class="flow-line/);
+  expect(dump).not.toMatch(/<path[^>]*tt-line-followed/);
+  expect(await lineOpacity(page)).toBe('0');   // the canvas keeps it hidden
 });
