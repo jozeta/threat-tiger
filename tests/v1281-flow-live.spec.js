@@ -163,7 +163,7 @@ test('with "Only while up" the flow\'s own check is not evaluated, coloured, pul
   await expect(flowG(page, 'f-1').locator('.live-status-pulse')).toHaveCount(1);
 });
 
-test('Properties: the flow\'s Status check is disabled with a note while "Only while up"; the animation choice stays usable', async ({ page }) => {
+test('Properties: the flow\'s Status check folds to a note while "Only while up"; the animation choice stays usable above', async ({ page }) => {
   await open(page, model(T()), 'name,status\na,up\nb,up\nf,up\n');
   await selectFlow(page, 'f-1');
   const note = page.locator('#props-live-flow-off');
@@ -173,10 +173,12 @@ test('Properties: the flow\'s Status check is disabled with a note while "Only w
   await expect(page.locator('#props-live-enabled')).toBeChecked();   // the stored setting is kept
   await expect(page.locator('#btn-live-test-check')).toBeDisabled();
   await expect(page.locator('#props-live-rules .live-rule-when').first()).toBeDisabled();
-  const mode = page.locator('#props-live-anim');
-  await expect(mode).toBeEnabled();
+  // 1.28.2: the section folds away (details and the repeated animation controls hidden); Traffic animation above is usable.
+  await expect(page.locator('#props-live-details')).toBeHidden();
+  await expect(page.locator('#box-props-live-anim')).toBeHidden();
   await expect(page.locator('#props-flow-traffic-when')).toBeEnabled();
-  await mode.selectOption('always');
+  await page.locator('#props-flow-traffic-when').selectOption('always');
+  await expect(page.locator('#props-live-anim')).toBeVisible();
   await expect(note).toBeHidden();
   await expect(page.locator('#props-live-enabled')).toBeEnabled();
   await expect(page.locator('#btn-live-test-check')).toBeEnabled();

@@ -5,6 +5,13 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ## Unreleased
 
+## 1.28.2
+
+### Changed
+
+*   **A line that follows its nodes ignores its own status check:** while a data flow's traffic follows a connected node (*Follow status of*) that has a status check, the flow's own check is off, as it already was with *Only while the connected nodes are up*: it is not run, and its rules no longer colour, label or pulse the line, so only the moving traffic shows the node's status. The setting stays in the model and comes back with *Follow status of* set to Off.
+*   **The Status check section folds away** for such a flow: one line saying why it is off, instead of the greyed-out controls.
+
 ## 1.28.1
 
 ### Changed
