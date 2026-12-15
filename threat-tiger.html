@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Threat Tiger - Threat Modeling With A Bite</title>
     <!-- Content-Security-Policy: the script hash is maintained by `npm run sync` (checked by tests/sync.spec.js). -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-I4zydTJCCql4IqnWYeJWlvHrujjU4QBYjO2fBO2pMqI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Sw2lqOhk7CQhpwDgkmtTSZ4QpnjfCL+wIAUA3Jhpa1s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <!-- All assets are local (vendor/), so the app works offline. Versions are listed in vendor/README.md. -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link href="vendor/bootstrap-5.3.2/bootstrap.min.css" rel="stylesheet">
@@ -3416,7 +3416,7 @@
                                     </select>
                                 </div>
                                 <div class="extra-small text-warning-emphasis mt-1 d-none" id="props-flow-traffic-nocheck" role="note">Add a status check to a connected node (or to this line) to animate it.</div>
-                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the connected nodes are up</em> needs Live status on and uses the connected nodes’ status when they have a status check (those it follows, else both ends; the line’s own check is off then), otherwise the line’s own. <em>Follow status of</em> takes the colour and speed of the node’s matching status rule.</div>
+                                <div class="extra-small text-muted mt-1">Moves from source to destination (both ways on a two-way flow). Pause all in ☰ → View. <em>Only while the connected nodes are up</em> needs Live status on and uses the connected nodes’ status when they have a status check (those it follows, else both ends; the line’s own check is off then), otherwise the line’s own. <em>Follow status of</em> takes the colour and speed of the node’s matching status rule; the line’s own status check is off then.</div>
                             </div>
                             <!-- ── end traffic animation ── -->
 
@@ -5920,7 +5920,7 @@ Orders DB,down,datastore,App,,,</pre></div>
     <div class="tt-help-kicker">Live data</div>
     <h3 id="help-h-traffic" tabindex="-1"><i class="bi bi-three-dots" aria-hidden="true"></i>Traffic animation</h3>
     <p>Select a data flow and, in Properties → <em>Traffic animation</em>, switch on <span class="tt-help-ui">Animate traffic</span>. Choose a <strong>Speed</strong> (slow, normal, fast: half, normal and double speed), a <strong>Style</strong> (moving dashes or moving dots) and when to <strong>Animate</strong>: always, or <em>only while the connected nodes are up</em>: the connected nodes’ status when they have a status check, otherwise the line’s own. The nodes used are those named in <em>Follow status of</em>, or both ends when it is Off; every one of them with a status check must be up (a node without one is left out). A node is up when Live status is on and its latest result is fresh, without an error, and says up (up, ok, online, healthy, resolves, redirect or a 2xx/3xx code); down, no data, waiting or stale keep the line still. When the nodes decide, the flow’s own Status check is off (kept in the model, greyed out in Properties), so the line shows only the traffic, never a second glow or colour of its own. When none of them has a status check (for example shapes placed from the Threat Modeling section), the line’s own status check decides, as before; with no check anywhere the line stays still and Properties says to add one. Traffic runs from source to destination, both ways on a two-way flow; on the light canvas the dashes are white so they show on dark lines.</p>
-    <p><strong>Follow status of</strong> (Start node, End node or Both) makes the traffic follow a connected node’s live status: it takes the colour of the node’s matching rule (fill, else border) and that rule’s <em>Flows following this: speed</em> (stopped, slow, normal or fast; <em>As set on the flow</em> keeps the flow’s own speed, and <em>stopped</em> shows the plain line). With <em>Both</em>, the node whose matching rule is further down its list wins (later rules are usually the worse states); a tie goes to the start node. When the node has no status check, nothing matches, it is waiting or stale, or Live status is off, the flow keeps its own colour and speed. Combined with <em>Only while the connected nodes are up</em>, traffic moves only while the followed node (or both, with Both; those with a status check) is up and its speed is not stopped.</p>
+    <p><strong>Follow status of</strong> (Start node, End node or Both) makes the traffic follow a connected node’s live status: it takes the colour of the node’s matching rule (fill, else border) and that rule’s <em>Flows following this: speed</em> (stopped, slow, normal or fast; <em>As set on the flow</em> keeps the flow’s own speed, and <em>stopped</em> shows the plain line). With <em>Both</em>, the node whose matching rule is further down its list wins (later rules are usually the worse states); a tie goes to the start node. When the node has no status check, nothing matches, it is waiting or stale, or Live status is off, the flow keeps its own colour and speed. Combined with <em>Only while the connected nodes are up</em>, traffic moves only while the followed node (or both, with Both; those with a status check) is up and its speed is not stopped. While the traffic follows a node that has a status check, the line’s own status check is off: its rules no longer colour, label or pulse the line (only the moving traffic shows the node’s status), and its Status check section in Properties folds to one line. The setting is kept, and comes back when you set <em>Follow status of</em> to Off.</p>
     <p>☰ → View → Canvas → <em>Animate traffic</em> pauses every animation (remembered in this browser), and with <em>reduce motion</em> set in your system the lines stay still. PNG exports and printouts show the plain diagram.</p>
 </section>
 
@@ -6445,7 +6445,7 @@ Orders DB,down,datastore,App,,,</pre></div>
 
     <script>
         // ── App identity ──────────────────────────────────────────────────────────
-        const APP_VERSION = '1.28.1';
+        const APP_VERSION = '1.28.2';
         const SCHEMA_VERSION = 1;
         const MAX_ZOOM = 2.5;
         const MIN_ZOOM = 0.15;              // UI-008: large diagrams must fit on small screens
@@ -14914,15 +14914,21 @@ Orders DB,down,datastore,App,,,</pre></div>
                 if (!box || !this.live) return;
                 const item = this.liveSelectedItem();
                 box.classList.toggle('d-none', !item);
-                const off = this.flowOwnCheckOff(item);   // 1.28.1: shown, but disabled, while the flow animates only while up
+                const off = this.flowOwnCheckOff(item);   // folded to one line while the flow's traffic follows its nodes
                 if (this.liveIconPick && (!item || off || item.id !== this.liveIconPick.itemId || !(item.liveStatus && item.liveStatus.enabled))) this.closeLiveIconPicker(false);   // another item: the icon picker closes
                 if (!item) return;
                 const ls = item.liveStatus, on = !!(ls && ls.enabled), isFlow = !item.type;
-                $('props-live-flow-off').classList.toggle('d-none', !off);
+                const offNote = $('props-live-flow-off');
+                offNote.classList.toggle('d-none', !off);
+                if (off) offNote.textContent = normalizeTraffic(item.traffic).follow
+                    ? 'Off while the traffic follows the connected nodes’ status.'
+                    : 'Off while the traffic animates only while the connected nodes are up.';
                 $('props-live-enabled').disabled = off;
                 $('props-live-details').disabled = off;
                 $('props-live-enabled').checked = on;
-                $('props-live-details').classList.toggle('d-none', !on);
+                $('props-live-details').classList.toggle('d-none', !on || off);   // 1.28.2: folded away while the nodes decide
+                const anim = $('box-props-live-anim');
+                if (anim && isFlow) anim.classList.toggle('d-none', off);
                 if (this.live.test && this.live.test.itemId !== item.id) { this.live.test = null; $('live-test-result').classList.add('d-none'); }
                 if (!on) return;
                 const c = ls.check, sources = this.state.statusSources || [];
@@ -16090,14 +16096,18 @@ Orders DB,down,datastore,App,,,</pre></div>
              */
             liveFlowDeciders(f, t) {
                 const ids = t && t.follow === 'source' ? [f.sourceId] : (t && t.follow === 'target' ? [f.targetId] : [f.sourceId, f.targetId]);
-                return ids.map(id => this.state.elements.find(e => e.id === id)).filter(el => el && liveCheckable(el) && el.liveStatus && el.liveStatus.enabled);
+                return ids.map(id => this.state.elements.find(e => e.id === id)).filter(el => el && !el.isDisabled && liveCheckable(el) && el.liveStatus && el.liveStatus.enabled && !this.liveJobFor(el).error);   // a check that can run
             }
 
-            /** Is the flow's own status check off? Yes while it animates only while up and its nodes decide that (kept, not used). */
+            /**
+             * Is the flow's own status check off (kept, not used)? Yes while its traffic follows its nodes, i.e. it animates
+             * only while up or with "Follow status of" (1.28.2), and those nodes have a usable status check.
+             */
             flowOwnCheckOff(item) {
                 if (!item || item.type) return false;
-                const t = normalizeTraffic(item.traffic);
-                return trafficMode(t) === 'up' && this.liveFlowDeciders(item, t).length > 0;
+                const t = normalizeTraffic(item.traffic), mode = trafficMode(t);
+                if (mode === 'off' || (mode !== 'up' && !t.follow)) return false;
+                return this.liveFlowDeciders(item, t).length > 0;
             }
 
             /** "Only while up": every deciding node up; with none, the flow's own status (no check on it either: not up). */
@@ -16178,7 +16188,7 @@ Orders DB,down,datastore,App,,,</pre></div>
                 const flow = !(this.state.selectedElementIds || []).length && this.state.selectedFlowId ? this.state.flows.find(f => f.id === this.state.selectedFlowId) : null;
                 box.classList.toggle('d-none', !flow);
                 const liveBox = document.getElementById('box-props-live-anim');
-                if (liveBox) liveBox.classList.toggle('d-none', !flow);
+                if (liveBox) liveBox.classList.toggle('d-none', !flow || this.flowOwnCheckOff(flow));   // folded with the Status check section
                 if (!flow) return;
                 const t = normalizeTraffic(flow.traffic) || { on: false, speed: 'normal', style: 'dashes' };
                 document.getElementById('props-flow-traffic-switch').checked = t.on;
