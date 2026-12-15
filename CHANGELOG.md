@@ -9,7 +9,7 @@ Finding IDs (SEC-001, BUG-002, …) refer to the November 2026 audit report.
 
 ### Changed
 
-*   **No thin line under followed traffic:** while a data flow's traffic follows a connected node's status, the moving dashes or dots replace the plain line under them on screen; the arrowhead stays. The line shows again when the flow is selected (it is the selection highlight), when the traffic stops, in print and in PNG export (neither has the traffic).
+*   **No thin line under followed traffic:** while a data flow's traffic follows a connected node's status, the moving dashes or dots replace the plain line under them on screen; the arrowhead stays. The line shows again when the flow is selected (it is the selection highlight) or on a highlighted attack path, when the traffic stops, in print and in PNG export (neither has the traffic).
 
 ## 1.28.2
 

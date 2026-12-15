@@ -139,3 +139,13 @@ test('PNG export draws the line (the export has no traffic)', async ({ page }) =
   expect(dump).not.toMatch(/<path[^>]*tt-line-followed/);
   expect(await lineOpacity(page)).toBe('0');   // the canvas keeps it hidden
 });
+
+test('a followed line on a highlighted attack path shows the red highlight', async ({ page }) => {
+  await open(page, model(T({ follow: 'source' })));
+  await liveOnAndRefresh(page);
+  expect(await lineOpacity(page)).toBe('0');
+  await page.evaluate(() => app.highlightAttackPath({ nodes: ['n-a', 'n-b'], flows: ['f-1'] }));
+  await expect(flowG(page)).toHaveClass(/ap-on/);
+  expect(await lineOpacity(page)).toBe('1');
+  expect(await flowG(page).locator('path.flow-line').evaluate((l) => getComputedStyle(l).stroke)).toBe('rgb(220, 53, 69)');
+});
