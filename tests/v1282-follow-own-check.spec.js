@@ -82,3 +82,12 @@ test('Properties: while the nodes decide, the Status check section folds to one 
   await expect(page.locator('#props-live-flow-off')).toBeVisible();
   await expect(page.locator('#props-live-details')).toBeHidden();
 });
+
+test('a followed node that is disabled, or whose check cannot run, does not switch the flow\'s own check off', async ({ page }) => {
+  await open(page, model(T({ follow: 'source' }), (m) => { m.elements[0].isDisabled = true; m.elements[1].liveStatus.check.sourceId = 'src-gone'; }));
+  await liveOnAndRefresh(page);
+  expect(await page.evaluate(() => app.liveItems().map((i) => i.id))).toContain('f-1');   // disabled start node: the line's own check
+  await expect(flowG(page).locator('[class*="live-status-label"]')).not.toHaveCount(0);
+  await page.evaluate(() => { const f = app.state.flows[0]; f.traffic = { ...f.traffic, follow: 'target' }; app.refreshAppViewVisualWorkspace(); });
+  expect(await page.evaluate(() => app.liveItems().map((i) => i.id))).toContain('f-1');   // end node with a missing source: the line's own check
+});
